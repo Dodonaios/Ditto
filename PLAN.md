@@ -242,6 +242,24 @@ flowchart LR
 | 10 | **3D κεφάλι** | Κεφάλι από φωτογραφίες, με lip-sync | Το κεφάλι μιλάει μέσα στο web. |
 | 11 | **Παράδειγμα #2** | Το ίδιο pipeline σε δεύτερο μέλος της ομάδας | Δεύτερο twin που λειτουργεί. |
 
+### Πρόοδος
+
+**Φάση 0, Setup** (branch `phase-0-setup`)
+
+Έγινε:
+- Skeleton όλων των services με `Dockerfile`, και `docker-compose.yml`: το `docker compose up` σηκώνει web και twin API, τα βήματα της pipeline τρέχουν με `docker compose run`.
+- `.env.example`, `.gitignore`, `.gitattributes`, `.dockerignore`, και deny στο `.claude/settings.json` για κάθε `.env.*` εκτός από το `.env.example`.
+- Script και tests που ελέγχουν ότι δεν μπαίνουν δεδομένα, μοντέλα ή κλειδιά στο git.
+- CI σε GitHub Actions: έλεγχος δεδομένων, lint, tests, build του web, `docker compose up`.
+- `README.md` με τα βήματα στησίματος.
+- GitHub Projects board «Ditto», με μία κάρτα ανά φάση.
+
+Μένει, από τους ανθρώπους:
+- Εγκατάσταση Docker σε κάθε μέλος, και επιβεβαίωση ότι το `docker compose up` τρέχει χωρίς σφάλματα. Μέχρι τότε το έχει ελέγξει μόνο το CI.
+- Φάκελος `DATA_DIR` και `.claude/settings.local.json` σε κάθε μέλος.
+- Branch protection στο `main`.
+- Λογαριασμοί: Hugging Face τώρα, οι υπόλοιποι όταν χρειαστούν.
+
 Εκτίμηση: ένα πρώτο LoRA v0 με μετρήσεις (φάσεις 0–3) είναι ρεαλιστικό σε **λίγες εβδομάδες part-time**. Το πλήρες twin με chat (έως τη φάση 7) θέλει περισσότερο.
 
 ---
