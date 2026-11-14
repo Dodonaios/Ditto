@@ -1,0 +1,15 @@
+# Ρυθμίσεις εργαλείων για όλο το repo. Κάθε service έχει το δικό του pyproject.toml.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["services/web"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["ditto_*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

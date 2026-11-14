@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  data-guard:
+    name: Κανένα δεδομένο ή κλειδί στο git
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/check_forbidden_files.py
+
+  python:
+    name: Python lint και tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Εγκατάσταση
+        run: >
+          pip install -r requirements-dev.txt
+          ./shared/schema
+          ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/twin
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  web:
+    name: Web build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: services/web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  docker:
+    name: docker compose up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: .env με προσωρινό, άδειο DATA_DIR
+        run: |
+          cp .env.example .env
+          sed -i "s|^DATA_DIR=.*|DATA_DIR=${RUNNER_TEMP}/ditto-data|" .env
+      - name: Έλεγχος του compose αρχείου
+        run: docker compose --profile pipeline --profile gpu config --quiet
+      - name: Build όλων των images
+        run: docker compose --profile pipeline --profile gpu build
+      - name: docker compose up
+        run: docker compose up --detach --wait
+      - name: Το twin API και το web απαντούν
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/health
+          curl --fail --silent --show-error --retry 5 --retry-connrefused http://localhost:5173/api/health
+      - name: Τα βήματα της pipeline βλέπουν τους φακέλους τους
+        run: |
+          for service in ingest dataset analyze train; do
+            docker compose run --rm "$service" check
+          done
+      - name: Logs
+        if: always()
+        run: docker compose logs
+      - name: Κλείσιμο
+        if: always()
+        run: docker compose down
