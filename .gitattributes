@@ -1,0 +1,11 @@
+# Όλα τα αρχεία κειμένου αποθηκεύονται και γίνονται checkout με LF,
+# ώστε τα scripts να τρέχουν μέσα στα Linux containers και σε Windows μηχανήματα.
+* text=auto eol=lf
+
+# Δυαδικά αρχεία
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff2 binary
