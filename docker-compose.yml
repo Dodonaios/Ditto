@@ -1,0 +1,82 @@
+# Ditto: όλα τα services.
+#
+#   docker compose up                      σηκώνει web + twin API (χωρίς GPU, χωρίς κλειδιά)
+#   docker compose run --rm ingest check   τρέχει ένα βήμα της pipeline
+#
+# Το build context είναι πάντα η ρίζα του repo, ώστε κάθε image να βλέπει το shared/schema.
+#
+# Τα πραγματικά δεδομένα ζουν ΕΚΤΟΣ repo, στο DATA_DIR του .env, ανά παράδειγμα:
+#   <DATA_DIR>/<SUBJECT_ID>/{raw,consent,normalized,split,analysis,datasets,models}
+# Κάθε βήμα βλέπει μόνο τους φακέλους που χρειάζεται, και γράφει μόνο στους δικούς του.
+
+name: ditto
+
+services:
+  # --- Μένουν ανοιχτά: docker compose up ---------------------------------------
+
+  twin:
+    build:
+      context: .
+      dockerfile: services/twin/Dockerfile
+    ports:
+      - "${TWIN_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  web:
+    build:
+      context: .
+      dockerfile: services/web/Dockerfile
+    environment:
+      TWIN_URL: http://twin:8000
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    depends_on:
+      twin:
+        condition: service_healthy
+
+  # --- Βήματα της pipeline: docker compose run --rm <service> ------------------
+
+  ingest:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/ingest/Dockerfile
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/raw:/data/raw:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/consent:/data/consent:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized
+
+  dataset:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/dataset/Dockerfile
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/split:/data/split
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/datasets:/data/datasets
+
+  analyze:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/analyze/Dockerfile
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/split:/data/split:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/analysis:/data/analysis
+
+  # Προς το παρόν ελαφρύ placeholder. Το image με CUDA έρχεται στη Φάση 3.
+  train:
+    profiles: [gpu]
+    build:
+      context: .
+      dockerfile: services/train/Dockerfile
+    volumes:
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/datasets:/data/datasets:ro
+      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/models:/data/models

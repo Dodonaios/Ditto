@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ditto-ingest"
+version = "0.0.1"
+description = "Ditto ingest service"
+requires-python = ">=3.12"
+dependencies = ["ditto-schema"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

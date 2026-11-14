@@ -1,0 +1,27 @@
+# Το build context είναι η ρίζα του repo. Τίποτα από τα παρακάτω δεν μπαίνει σε image.
+.git
+.github
+.claude
+
+# Δεδομένα, μοντέλα και κλειδιά
+data
+models
+.env
+.env.*
+
+# Παράγωγα και εργαλεία
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/node_modules
+**/dist
+**/build
+.venv
+venv
+.pytest_cache
+.ruff_cache
+
+# Δεν χρειάζονται μέσα στα images
+tests
+eval
+*.md

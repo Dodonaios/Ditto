@@ -1,0 +1,122 @@
+# Ditto
+
+GenAI digital twin: ένα AI αντίγραφο ενός ανθρώπου που **είναι και συμπεριφέρεται** σαν αυτόν, χτισμένο από το digital footprint του.
+
+- Το σχέδιο, οι αποφάσεις και οι φάσεις είναι στο [PLAN.md](./PLAN.md). Είναι η πηγή αλήθειας.
+- Οι κανόνες για το Claude Code είναι στο [CLAUDE.md](./CLAUDE.md).
+
+## Στήσιμο
+
+Χρειάζεσαι μόνο [Git](https://git-scm.com/) και [Docker Desktop](https://www.docker.com/products/docker-desktop/) (σε Windows με WSL 2). Python και Node τρέχουν μέσα στα containers.
+
+1. Κλωνοποίησε το repo:
+
+   ```bash
+   git clone https://github.com/Dodonaios/Ditto.git
+   ```
+
+2. Φτιάξε έναν φάκελο δεδομένων **εκτός repo**, π.χ. `D:/DittoData`. Όχι μέσα σε OneDrive, Dropbox ή άλλο φάκελο που συγχρονίζεται, και ιδανικά σε κρυπτογραφημένο δίσκο.
+
+3. Αντίγραψε το `.env.example` σε `.env` και γράψε στο `DATA_DIR` τη διαδρομή του φακέλου. Τα κλειδιά μένουν κενά μέχρι να χρειαστούν.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. Σήκωσε το project:
+
+   ```bash
+   docker compose up --build
+   ```
+
+5. Άνοιξε το <http://localhost:5173>. Πρέπει να γράφει «Το twin API απαντά».
+
+## Εντολές
+
+| Τι θέλεις | Εντολή |
+|---|---|
+| Web και twin API | `docker compose up` |
+| Κλείσιμο | `docker compose down` |
+| Ένα βήμα της pipeline | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
+| Έλεγχος ότι δεν μπήκαν δεδομένα ή κλειδιά στο git | `python scripts/check_forbidden_files.py` |
+
+Στη Φάση 0 κάθε βήμα της pipeline έχει μόνο την εντολή `check`: επιβεβαιώνει ότι βλέπει τους φακέλους του, χωρίς να διαβάζει τι έχουν μέσα.
+
+## Κανόνες δεδομένων
+
+Οι πλήρεις κανόνες είναι στην ενότητα 8 του [PLAN.md](./PLAN.md). Τα βασικά:
+
+- **Κανένα προσωπικό δεδομένο, dataset ή μοντέλο στο git.** Ούτε προσωρινά.
+- Τα πραγματικά δεδομένα ζουν μόνο στο `DATA_DIR`, ανά παράδειγμα:
+
+  ```
+  <DATA_DIR>/<SUBJECT_ID>/
+  ├── raw/          # τα exports όπως κατέβηκαν (τα containers τα βλέπουν μόνο για ανάγνωση)
+  ├── consent/      # η λίστα συναίνεσης
+  ├── normalized/   # τα δεδομένα στο κοινό σχήμα
+  ├── split/        # train και held-out
+  ├── analysis/     # mind_snapshot.json, behavior_architecture.md
+  ├── datasets/
+  └── models/
+  ```
+
+- Μπαίνουν μόνο συζητήσεις όπου **όλοι** οι συνομιλητές είναι στη λίστα συναίνεσης.
+- Τα κλειδιά API μπαίνουν μόνο στο `.env`.
+- Την pipeline σε πραγματικά δεδομένα την τρέχει πάντα άνθρωπος. Τα logs γράφουν μόνο μετρήσεις και ids.
+- Τα tests χρησιμοποιούν μόνο ψεύτικα δείγματα από το [`tests/fixtures/`](./tests/fixtures/).
+
+## Αν χρησιμοποιείς Claude Code
+
+Το `.claude/settings.json` του repo απαγορεύει στο Claude Code να διαβάζει `data/`, `models/` και τα αρχεία `.env`. Το `DATA_DIR` είναι εκτός repo και διαφέρει σε κάθε μηχάνημα, οπότε κάθε μέλος προσθέτει τον δικό του κανόνα στο `.claude/settings.local.json` (δεν μπαίνει στο git):
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Read(//d/DittoData/**)",
+      "Edit(//d/DittoData/**)"
+    ]
+  }
+}
+```
+
+Η διαδρομή γράφεται με `//` στην αρχή. Σε Windows το `D:\DittoData` γίνεται `//d/DittoData`. Σε macOS και Linux, π.χ. `//home/maria/ditto-data`.
+
+## Δομή
+
+```
+services/
+  ingest/     # exports → κοινό σχήμα, με φίλτρο συναίνεσης
+  dataset/    # split και datasets εκπαίδευσης
+  analyze/    # ερωτηματολόγιο και αναλυτής συμπεριφοράς
+  train/      # LoRA στο Krikri
+  twin/       # twin API (ο model server τρέχει σε serverless GPU)
+  web/        # React
+shared/schema/   # το κοινό σχήμα δεδομένων και το πρωτόκολλο εξόδου
+eval/            # αξιολόγηση
+tests/           # tests, με ψεύτικα δείγματα στο tests/fixtures/
+scripts/         # βοηθητικά scripts
+```
+
+## Πώς δουλεύουμε
+
+- Μια φάση του `PLAN.md` είναι ένα branch (`phase-<n>-<περιγραφή>`) και ένα PR.
+- Κανείς δεν κάνει push κατευθείαν στο `main`.
+- Σε κάθε PR τρέχει το CI: έλεγχος για δεδομένα και κλειδιά, lint, tests, build του web και `docker compose up`.
+
+## Tests χωρίς Docker (προαιρετικό)
+
+Με Python 3.12 ή νεότερη:
+
+```bash
+pip install -r requirements-dev.txt -e shared/schema -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/twin
+```
+
+```bash
+pytest
+```
+
+## Σημειώσεις για Windows
+
+- Στο `.env` γράψε το `DATA_DIR` με `/`, π.χ. `D:/DittoData`.
+- Το repo κρατάει όλα τα αρχεία με LF (βλ. `.gitattributes`). Μην αλλάζεις τα line endings σε CRLF.

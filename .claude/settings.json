@@ -7,8 +7,10 @@
       "Edit(./models/**)",
       "Read(./.env)",
       "Edit(./.env)",
-      "Read(./.env.local)",
-      "Edit(./.env.local)"
+      "Read(./.env.*)",
+      "Read(!.env.example)",
+      "Edit(./.env.*)",
+      "Edit(!.env.example)"
     ]
   }
 }
