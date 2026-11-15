@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ditto_schema import SCHEMA_VERSION
 
-from . import __version__
+from . import __version__, split
 
 SERVICE = "dataset"
 
@@ -37,12 +37,26 @@ def check() -> int:
     return 0 if ok else 1
 
 
+def run_split() -> int:
+    """Define the train / held-out split, or extend it to cover new data. Prints counts only."""
+    root = Path(os.environ.get("DITTO_DATA_ROOT", "/data"))
+    if not (root / "normalized" / "conversations.jsonl").is_file():
+        print("No normalized data: run the ingest step first.")
+        return 1
+    result = split.run(root)
+    train, held_out = result.counts()
+    print(f"ditto-{SERVICE} {__version__} (schema {SCHEMA_VERSION})")
+    print(f"  split: conversations={len(result.conversations)}, train={train}, held_out={held_out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"ditto-{SERVICE}", description=__doc__)
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("check", help="verify that the expected data folders are mounted")
-    parser.parse_args(argv)
-    return check()
+    sub.add_parser("split", help="define or extend the train / held-out split")
+    args = parser.parse_args(argv)
+    return run_split() if args.command == "split" else check()
 
 
 if __name__ == "__main__":
