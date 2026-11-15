@@ -7,7 +7,7 @@ name = "ditto-analyze"
 version = "0.0.1"
 description = "Ditto analyze service"
 requires-python = ">=3.12"
-dependencies = ["ditto-schema"]
+dependencies = ["ditto-schema", "ditto-llm"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

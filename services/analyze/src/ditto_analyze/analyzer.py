@@ -1,0 +1,210 @@
+"""Footprint -> Persona Model (PLAN.md 3.3).
+
+Reads only the train part of the split. The model sees each message with a
+short reference (m1, m2, ...) and must cite those references as evidence.
+References it invents are dropped, and an item left with no evidence is dropped
+with them: what the data does not show stays unknown.
+"""
+
+from collections import defaultdict
+from collections.abc import Iterator
+from pathlib import Path
+
+from ditto_llm import LLM
+from ditto_schema import Conversation, Message, Split, load_split
+from ditto_schema.io import read_conversations, read_messages
+from ditto_schema.persona import (
+    REPORT_FILE,
+    PersonaModel,
+    PersonaSections,
+    save_persona,
+)
+from ditto_schema.protocol import message_text
+
+# Roughly 150k tokens of Greek text per request: far inside a 1M context window.
+BATCH_CHARS = 400_000
+
+SYSTEM = """\
+You build a Persona Model of one person, the subject, from their own digital \
+footprint: chats, emails, documents and notes. A twin of this person will use the \
+model to answer, write and decide as they would, and people will read it to check \
+that it is right.
+
+The footprint is given as conversations. Each line is one message:
+  [reference] date time author: text
+The subject's lines are marked with * after the author. Other authors are the \
+people the subject talks to. A turn may hold placeholders such as [image].
+
+Produce four lists.
+
+knowledge: facts about the subject's life and what they know: work, people and \
+how they relate to them, places, skills, interests, events. One fact per item, \
+with a short topic label.
+
+style: how the subject writes. One profile for each person or group they write to \
+often, with the audience set to that author's id as it appears in the data, and \
+one profile with audience "everyone" for what stays constant. Also add a profile \
+for emails and one for documents or notes if their style differs, with audience \
+"emails" or "notes". Markers are concrete, observable habits: script (for example \
+Greek in Latin letters), case, punctuation, message length, bursts of short \
+messages, recurring words, emoji, humour.
+
+preferences: what the subject likes, dislikes, values, avoids or insists on.
+
+decision_patterns: how the subject decides. Describe the pattern itself, and the \
+kind of situation in which it shows. Prefer patterns seen in more than one decision.
+
+Rules:
+- Every item cites as evidence the references of the messages that show it, between \
+one and six of them. Use only references that appear in the footprint.
+- Describe only what the messages show. Do not guess, do not add general knowledge \
+about people, and leave out anything you cannot support. No diagnoses of any kind.
+- Base items on what the subject wrote or did. What other people say counts only \
+as context.
+- Write every statement in the language the subject mostly writes in. Keep quoted \
+words exactly as written.
+- Be specific. "Buys the cheap option first to test whether he will use it" is \
+useful. "Is careful with money" is not.
+"""
+
+MERGE_SYSTEM = """\
+You are given several partial Persona Models of the same person, each built from a \
+different part of their footprint, as JSON. Merge them into one.
+
+- Combine items that say the same thing into one item, and keep the union of their \
+evidence, at most six references per item.
+- Keep items that appear in only one part.
+- If two items disagree, keep both and make each one say when it applies.
+- Do not add anything that is not in the parts. Keep the evidence references exactly \
+as written. Keep the language of the statements.
+"""
+
+
+class Corpus:
+    """The train messages, numbered, in the form the model reads."""
+
+    def __init__(self, conversations: list[Conversation], messages: list[Message], split: Split):
+        self.subject = conversations[0].subject if conversations else ""
+        self._by_ref: dict[str, Message] = {}
+        self._blocks: list[str] = []
+
+        grouped: dict[str, list[Message]] = defaultdict(list)
+        for message in messages:
+            if split.in_train(message.conversation_id, message.sequence):
+                grouped[message.conversation_id].append(message)
+
+        for conversation in conversations:
+            lines = []
+            for message in sorted(grouped[conversation.conversation_id], key=lambda m: m.sequence):
+                text = message_text(message)
+                if message.type == "system" or not text:
+                    continue
+                ref = f"m{len(self._by_ref) + 1}"
+                self._by_ref[ref] = message
+                author = f"{message.author}*" if message.is_subject else message.author
+                lines.append(f"[{ref}] {message.timestamp:%Y-%m-%d %H:%M} {author}: {text}")
+            if lines:
+                others = [p for p in conversation.participants if p != conversation.subject]
+                header = (
+                    f"## {conversation.source}, {conversation.kind}"
+                    f"{', with ' + ', '.join(others) if others else ''}"
+                    f"{', title: ' + conversation.title if conversation.title else ''}"
+                )
+                self._blocks.append(header + "\n" + "\n".join(lines))
+
+    def __len__(self) -> int:
+        return len(self._by_ref)
+
+    def batches(self, max_chars: int = BATCH_CHARS) -> Iterator[str]:
+        """Whole conversations, packed into as few requests as the size limit allows."""
+        current: list[str] = []
+        size = 0
+        for block in self._blocks:
+            if current and size + len(block) > max_chars:
+                yield "\n\n".join(current)
+                current, size = [], 0
+            current.append(block)
+            size += len(block)
+        if current:
+            yield "\n\n".join(current)
+
+    def message_ids(self, refs: list[str]) -> list[str]:
+        """Real message ids for the references that exist, in order, without repeats."""
+        ids = [
+            self._by_ref[ref.strip("[] ")].id for ref in refs if ref.strip("[] ") in self._by_ref
+        ]
+        return list(dict.fromkeys(ids))
+
+
+def analyze(corpus: Corpus, llm: LLM) -> PersonaModel:
+    parts = [
+        llm.structured(
+            SYSTEM,
+            f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}",
+            PersonaSections,
+        )
+        for batch in corpus.batches()
+    ]
+    if len(parts) == 1:
+        sections = parts[0]
+    else:
+        merged = "\n\n".join(part.model_dump_json() for part in parts)
+        sections = llm.structured(MERGE_SYSTEM, merged, PersonaSections)
+
+    kept: dict[str, list] = {}
+    for name in PersonaSections.model_fields:
+        kept[name] = []
+        for item in getattr(sections, name):
+            item.evidence = corpus.message_ids(item.evidence)
+            if item.evidence:
+                kept[name].append(item)
+    return PersonaModel(
+        subject=corpus.subject, generated_by=llm.name, messages_analyzed=len(corpus), **kept
+    )
+
+
+def render_report(persona: PersonaModel) -> str:
+    """The Persona Model as a page for people: behavior_architecture.md."""
+    lines = [
+        f"# Persona Model: {persona.subject}",
+        "",
+        f"Built by {persona.generated_by} from {persona.messages_analyzed} messages "
+        "(train part of the split only). The number after each line is how many "
+        "messages support it; the messages themselves are listed in mind_snapshot.json.",
+        "",
+        "## Knowledge",
+        "",
+    ]
+    by_topic: dict[str, list] = defaultdict(list)
+    for item in persona.knowledge:
+        by_topic[item.topic].append(item)
+    for topic, items in by_topic.items():
+        lines.append(f"**{topic}**")
+        lines += [f"- {item.statement} ({len(item.evidence)})" for item in items]
+        lines.append("")
+    lines += ["## Style", ""]
+    for profile in persona.style:
+        lines.append(f"**{profile.audience}**: {profile.summary} ({len(profile.evidence)})")
+        lines += [f"- {marker}" for marker in profile.markers]
+        lines.append("")
+    lines += ["## Preferences", ""]
+    lines += [f"- {item.statement} ({len(item.evidence)})" for item in persona.preferences]
+    lines += ["", "## Decision patterns", ""]
+    for item in persona.decision_patterns:
+        lines.append(f"- **{item.pattern}** When: {item.when} ({len(item.evidence)})")
+    return "\n".join(lines) + "\n"
+
+
+def run(root: Path, llm: LLM) -> PersonaModel:
+    """Analyze root/normalized (train part only) and write root/analysis."""
+    split = load_split(root / "split")
+    if split is None:
+        raise FileNotFoundError("No split: run the split step first.")
+    conversations = read_conversations(root / "normalized")
+    corpus = Corpus(conversations, list(read_messages(root / "normalized")), split)
+    persona = analyze(corpus, llm)
+    save_persona(root / "analysis", persona)
+    (root / "analysis" / REPORT_FILE).write_text(
+        render_report(persona), encoding="utf-8", newline="\n"
+    )
+    return persona
