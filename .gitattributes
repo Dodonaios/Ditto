@@ -9,3 +9,6 @@
 *.gif binary
 *.ico binary
 *.woff2 binary
+*.docx binary
+*.pdf binary
+*.mbox binary

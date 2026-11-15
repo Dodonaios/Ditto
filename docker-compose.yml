@@ -1,13 +1,17 @@
 # Ditto: όλα τα services.
 #
-#   docker compose up                      σηκώνει web + twin API (χωρίς GPU, χωρίς κλειδιά)
-#   docker compose run --rm ingest check   τρέχει ένα βήμα της pipeline
+#   docker compose up --build              χτίζει και σηκώνει τα πάντα (χωρίς GPU, χωρίς κλειδιά, χωρίς .env)
+#   docker compose run --rm ingest run     τρέχει ένα βήμα της pipeline στα δικά σου δεδομένα
 #
 # Το build context είναι πάντα η ρίζα του repo, ώστε κάθε image να βλέπει το shared/schema.
 #
-# Τα πραγματικά δεδομένα ζουν ΕΚΤΟΣ repo, στο DATA_DIR του .env, ανά παράδειγμα:
+# Χωρίς .env (καθαρό clone): το `up` περνάει το συνθετικό παράδειγμα του repo (demo/persona)
+# από το ingest και το split, και γράφει τα αποτελέσματα στο ./.demo-out, που το αγνοεί το git.
+#
+# Με DATA_DIR στο .env: τα πραγματικά δεδομένα ζουν ΕΚΤΟΣ repo, ανά παράδειγμα:
 #   <DATA_DIR>/<SUBJECT_ID>/{raw,consent,normalized,split,analysis,datasets,models}
 # Κάθε βήμα βλέπει μόνο τους φακέλους που χρειάζεται, και γράφει μόνο στους δικούς του.
+# Την pipeline στα πραγματικά δεδομένα την τρέχει πάντα άνθρωπος, με `docker compose run`.
 
 name: ditto
 
@@ -20,6 +24,12 @@ services:
       dockerfile: services/twin/Dockerfile
     ports:
       - "${TWIN_PORT:-8000}:8000"
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
+    depends_on:
+      demo-split:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -39,6 +49,31 @@ services:
       twin:
         condition: service_healthy
 
+  # --- Συνθετικό παράδειγμα: τρέχει μία φορά σε κάθε `up` ---------------------
+  # Διαβάζει μόνο το demo/persona του repo. Δεν αγγίζει ποτέ το DATA_DIR.
+
+  demo-ingest:
+    build:
+      context: .
+      dockerfile: services/ingest/Dockerfile
+    command: ["run"]
+    volumes:
+      - ./demo/persona/raw:/data/raw:ro
+      - ./demo/persona/consent:/data/consent:ro
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/normalized:/data/normalized
+
+  demo-split:
+    build:
+      context: .
+      dockerfile: services/dataset/Dockerfile
+    command: ["split"]
+    volumes:
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/split:/data/split
+    depends_on:
+      demo-ingest:
+        condition: service_completed_successfully
+
   # --- Βήματα της pipeline: docker compose run --rm <service> ------------------
 
   ingest:
@@ -47,9 +82,9 @@ services:
       context: .
       dockerfile: services/ingest/Dockerfile
     volumes:
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/raw:/data/raw:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/consent:/data/consent:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/raw:/data/raw:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/consent:/data/consent:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized
 
   dataset:
     profiles: [pipeline]
@@ -57,9 +92,9 @@ services:
       context: .
       dockerfile: services/dataset/Dockerfile
     volumes:
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/split:/data/split
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/datasets:/data/datasets
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets
 
   analyze:
     profiles: [pipeline]
@@ -67,9 +102,9 @@ services:
       context: .
       dockerfile: services/analyze/Dockerfile
     volumes:
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/normalized:/data/normalized:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/split:/data/split:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/analysis:/data/analysis
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
 
   # Προς το παρόν ελαφρύ placeholder. Το image με CUDA έρχεται στη Φάση 3.
   train:
@@ -78,5 +113,5 @@ services:
       context: .
       dockerfile: services/train/Dockerfile
     volumes:
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/datasets:/data/datasets:ro
-      - ${DATA_DIR:?set DATA_DIR in .env}/${SUBJECT_ID:?set SUBJECT_ID in .env}/models:/data/models
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models

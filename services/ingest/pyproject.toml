@@ -7,7 +7,7 @@ name = "ditto-ingest"
 version = "0.0.1"
 description = "Ditto ingest service"
 requires-python = ">=3.12"
-dependencies = ["ditto-schema"]
+dependencies = ["ditto-schema", "pypdf>=5,<7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

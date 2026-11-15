@@ -15,32 +15,70 @@ GenAI digital twin: ένα AI αντίγραφο ενός ανθρώπου πο�
    git clone https://github.com/Dodonaios/Ditto.git
    ```
 
-2. Φτιάξε έναν φάκελο δεδομένων **εκτός repo**, π.χ. `D:/DittoData`. Όχι μέσα σε OneDrive, Dropbox ή άλλο φάκελο που συγχρονίζεται, και ιδανικά σε κρυπτογραφημένο δίσκο.
-
-3. Αντίγραψε το `.env.example` σε `.env` και γράψε στο `DATA_DIR` τη διαδρομή του φακέλου. Τα κλειδιά μένουν κενά μέχρι να χρειαστούν.
-
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Σήκωσε το project:
+2. Σήκωσε το project. Δεν χρειάζεται `.env` ούτε κλειδιά:
 
    ```bash
    docker compose up --build
    ```
 
-5. Άνοιξε το <http://localhost:5173>. Πρέπει να γράφει «Το twin API απαντά».
+3. Άνοιξε το <http://localhost:5173>. Δείχνει το footprint του **συνθετικού παραδείγματος**: ενός επινοημένου ανθρώπου που ζει στο [`demo/`](./demo/). Το `up` περνάει τα chats, τα emails, τα έγγραφα και τις σημειώσεις του από το ingest και το split.
+
+Αν θα γράψεις κώδικα, ενεργοποίησε μία φορά το hook που μπλοκάρει το push απευθείας στο `main`:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+### Με δικά σου δεδομένα
+
+1. Φτιάξε έναν φάκελο δεδομένων **εκτός repo**, π.χ. `D:/DittoData`. Όχι μέσα σε OneDrive, Dropbox ή άλλο φάκελο που συγχρονίζεται, και ιδανικά σε κρυπτογραφημένο δίσκο.
+
+2. Αντίγραψε το `.env.example` σε `.env` και γράψε στο `DATA_DIR` τη διαδρομή του φακέλου. Τα κλειδιά μένουν κενά μέχρι να χρειαστούν.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Βάλε τα exports στο `<DATA_DIR>/<SUBJECT_ID>/raw/`, έναν φάκελο ανά πηγή:
+
+   | Φάκελος | Τι μπαίνει |
+   |---|---|
+   | `whatsapp/` | Τα `.txt` από το «Εξαγωγή συνομιλίας», από Android ή iPhone. Αν το export είναι `.zip`, αποσυμπίεσέ το. |
+   | `email/` | Το `.mbox` από το Google Takeout |
+   | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
+   | `notes/` | `.txt`, `.md` |
+
+   Αν το όνομα ενός εγγράφου ή μιας σημείωσης ξεκινά με ημερομηνία (`2026-03-14 Τίτλος.md`), αυτή μετράει ως ημερομηνία του.
+
+4. Γράψε τη λίστα συναίνεσης στο `<DATA_DIR>/<SUBJECT_ID>/consent/people.json`. Το [`demo/persona/consent/people.json`](./demo/persona/consent/people.json) είναι υπόδειγμα. Όποιος δεν είναι στη λίστα δεν έχει συναινέσει, και κάθε συζήτηση που τον περιέχει απορρίπτεται ολόκληρη.
+
+5. Τρέξε τα βήματα:
+
+   ```bash
+   docker compose run --rm ingest run
+   ```
+
+   ```bash
+   docker compose run --rm dataset split
+   ```
+
+   ```bash
+   docker compose up --build
+   ```
 
 ## Εντολές
 
 | Τι θέλεις | Εντολή |
 |---|---|
-| Web και twin API | `docker compose up` |
+| Όλα, με το συνθετικό παράδειγμα | `docker compose up --build` |
 | Κλείσιμο | `docker compose down` |
-| Ένα βήμα της pipeline | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
+| Ingest στα δικά σου δεδομένα | `docker compose run --rm ingest run` |
+| Split (μία φορά, και ξανά όταν μπουν νέα δεδομένα) | `docker compose run --rm dataset split` |
+| Έλεγχος ότι ένα βήμα βλέπει τους φακέλους του | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
+| Δομή των exports σου, χωρίς το περιεχόμενό τους | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
 | Έλεγχος ότι δεν μπήκαν δεδομένα ή κλειδιά στο git | `python scripts/check_forbidden_files.py` |
 
-Στη Φάση 0 κάθε βήμα της pipeline έχει μόνο την εντολή `check`: επιβεβαιώνει ότι βλέπει τους φακέλους του, χωρίς να διαβάζει τι έχουν μέσα.
+Τα βήματα τυπώνουν μόνο μετρήσεις: ποτέ ονόματα, τίτλους ή κείμενο μηνυμάτων. Το `analyze` και το `train` έχουν προς το παρόν μόνο την εντολή `check`.
 
 ## Κανόνες δεδομένων
 
