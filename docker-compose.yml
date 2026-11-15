@@ -24,11 +24,15 @@ services:
       dockerfile: services/twin/Dockerfile
     ports:
       - "${TWIN_PORT:-8000}:8000"
+    environment:
+      # "own" όταν το .env ορίζει DATA_DIR, αλλιώς κενό: το συνθετικό παράδειγμα.
+      DITTO_DATA_SOURCE: ${DATA_DIR:+own}
     volumes:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
     depends_on:
-      demo-split:
+      demo-analyze:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -74,6 +78,27 @@ services:
       demo-ingest:
         condition: service_completed_successfully
 
+  # Χωρίς κλειδί LLM δεν γίνεται ανάλυση. Το `up` αντιγράφει το έτοιμο Persona Model του
+  # συνθετικού παραδείγματος, αν δεν υπάρχει ήδη άλλο. Για να το ξαναπαράγεις με δικό σου
+  # κλειδί:  docker compose run --rm demo-analyze run
+  demo-analyze:
+    build:
+      context: .
+      dockerfile: services/analyze/Dockerfile
+    command: ["restore"]
+    environment: &llm
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/split:/data/split:ro
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
+      - ./demo/persona/analysis:/precomputed:ro
+    depends_on:
+      demo-split:
+        condition: service_completed_successfully
+
   # --- Βήματα της pipeline: docker compose run --rm <service> ------------------
 
   ingest:
@@ -101,6 +126,7 @@ services:
     build:
       context: .
       dockerfile: services/analyze/Dockerfile
+    environment: *llm
     volumes:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro

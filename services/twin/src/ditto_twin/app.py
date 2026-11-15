@@ -1,4 +1,4 @@
-"""Twin API. For now it reports its health and what the ingest step produced."""
+"""Twin API. For now it reports its health, the footprint and the Persona Model."""
 
 import json
 import os
@@ -7,7 +7,9 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from ditto_schema import SCHEMA_VERSION, load_split
-from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE
+from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations, read_messages
+from ditto_schema.persona import load_persona
+from ditto_schema.protocol import message_text
 
 from . import __version__
 
@@ -34,8 +36,10 @@ def footprint() -> dict:
     normalized = data_root() / "normalized"
     report = normalized / REPORT_FILE
     conversations = normalized / CONVERSATIONS_FILE
+    # Whose data this is: the person's own folder (DATA_DIR), or the synthetic persona.
+    source = "own" if os.environ.get("DITTO_DATA_SOURCE") else "demo"
     if not report.is_file() or not conversations.is_file():
-        return {"available": False}
+        return {"available": False, "data_source": source}
 
     with conversations.open(encoding="utf-8") as lines:
         first = lines.readline()
@@ -43,7 +47,64 @@ def footprint() -> dict:
     train, held_out = split.counts() if split else (0, 0)
     return {
         "available": True,
+        "data_source": source,
         "subject": json.loads(first)["subject"] if first.strip() else None,
         "sources": json.loads(report.read_text(encoding="utf-8")),
         "split": {"defined": split is not None, "train": train, "held_out": held_out},
+    }
+
+
+EXCERPT_CHARS = 400
+
+
+@app.get("/persona")
+def persona() -> dict:
+    """The Persona Model, with the messages that support each item written out.
+
+    This is the one place where message text leaves the data folder: the person
+    looking at their own Persona Model has to see what each claim rests on.
+    """
+    model = load_persona(data_root() / "analysis")
+    split = load_split(data_root() / "split")
+    if model is None or split is None:
+        return {"available": False}
+
+    wanted = {message_id for item in model.items() for message_id in item.evidence}
+    normalized = data_root() / "normalized"
+    conversations = {c.conversation_id: c for c in read_conversations(normalized)}
+    excerpts: dict[str, dict] = {}
+    for message in read_messages(normalized):
+        # Evidence comes from the train part only; anything else is not shown.
+        if message.id in wanted and split.in_train(message.conversation_id, message.sequence):
+            conversation = conversations[message.conversation_id]
+            text = message_text(message)
+            excerpts[message.id] = {
+                "id": message.id,
+                "source": conversation.source,
+                "title": conversation.title,
+                "author": message.author,
+                "is_subject": message.is_subject,
+                "timestamp": message.timestamp.isoformat(),
+                "text": text[:EXCERPT_CHARS] + ("…" if len(text) > EXCERPT_CHARS else ""),
+            }
+
+    def with_excerpts(items: list) -> list[dict]:
+        out = []
+        for item in items:
+            row = item.model_dump()
+            row["evidence"] = [excerpts[i] for i in item.evidence if i in excerpts]
+            out.append(row)
+        return out
+
+    return {
+        "available": True,
+        "subject": model.subject,
+        "generated_by": model.generated_by,
+        "messages_analyzed": model.messages_analyzed,
+        "sections": {
+            "knowledge": with_excerpts(model.knowledge),
+            "style": with_excerpts(model.style),
+            "preferences": with_excerpts(model.preferences),
+            "decision_patterns": with_excerpts(model.decision_patterns),
+        },
     }

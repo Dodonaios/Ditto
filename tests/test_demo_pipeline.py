@@ -103,7 +103,7 @@ def test_twin_reports_the_footprint(root):
     from ditto_twin.app import app
 
     client = TestClient(app)
-    assert client.get("/footprint").json() == {"available": False}
+    assert client.get("/footprint").json() == {"available": False, "data_source": "demo"}
 
     ingest_main(["run"])
     dataset_main(["split"])
