@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 
+import { Persona } from "./Persona";
+
 type Health = { status: string; service: string; version: string; schema_version: string };
 type Footprint =
-  | { available: false }
+  | { available: false; data_source: "own" | "demo" }
   | {
       available: true;
+      data_source: "own" | "demo";
       subject: string | null;
       sources: Record<string, Record<string, number | string>>;
       split: { defined: boolean; train: number; held_out: number };
@@ -40,7 +43,7 @@ export function App() {
   }, []);
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", margin: "3rem auto", maxWidth: 640, padding: "0 16px" }}>
+    <main style={{ fontFamily: "system-ui, sans-serif", margin: "3rem auto", maxWidth: 760, padding: "0 16px" }}>
       <h1>Ditto</h1>
       {state.kind === "loading" && <p>Έλεγχος του twin API…</p>}
       {state.kind === "error" && <p>Το twin API δεν απαντά.</p>}
@@ -52,6 +55,11 @@ export function App() {
           {state.footprint.available ? (
             <>
               <h2>Digital footprint: {state.footprint.subject}</h2>
+              <p style={{ color: "#555", fontSize: 14 }}>
+                {state.footprint.data_source === "own"
+                  ? "Δικά σου δεδομένα, από το DATA_DIR."
+                  : "Συνθετικό παράδειγμα: επινοημένος άνθρωπος, από τον φάκελο demo/ του repo."}
+              </p>
               <table style={{ borderCollapse: "collapse" }}>
                 <thead>
                   <tr>
@@ -78,8 +86,13 @@ export function App() {
               </p>
             </>
           ) : (
-            <p>Δεν υπάρχουν ακόμα κανονικοποιημένα δεδομένα: τρέξε πρώτα το ingest.</p>
+            <p>
+              {state.footprint.data_source === "own"
+                ? "Το .env σου ορίζει DATA_DIR, άρα εδώ φαίνονται τα δικά σου δεδομένα, και ο φάκελος δεν έχει ακόμα τίποτα: τρέξε πρώτα το ingest. Για το συνθετικό παράδειγμα, ξεκίνα με: docker compose --env-file .env.example up --build"
+                : "Δεν υπάρχουν ακόμα κανονικοποιημένα δεδομένα."}
+            </p>
           )}
+          {state.footprint.available && <Persona />}
         </>
       )}
     </main>

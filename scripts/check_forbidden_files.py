@@ -17,6 +17,8 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 
 FORBIDDEN_DIRS = {"data", "models"}
 FORBIDDEN_NAMES = {"mind_snapshot.json", "behavior_architecture.md", "settings.local.json"}
+# The synthetic persona's Persona Model is invented, like everything in demo/: it may be tracked.
+DEMO_ANALYSIS = "demo/persona/analysis"
 FORBIDDEN_SUFFIXES = {
     ".safetensors",
     ".gguf",
@@ -47,7 +49,7 @@ def forbidden_reason(path: str) -> str | None:
         return "inside a data/ or models/ folder"
     if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
         return "env file (only .env.example may be tracked)"
-    if p.name in FORBIDDEN_NAMES:
+    if p.name in FORBIDDEN_NAMES and p.parent.as_posix() != DEMO_ANALYSIS:
         return "personal or machine-specific file"
     if p.suffix.lower() in FORBIDDEN_SUFFIXES:
         return f"model or dataset file ({p.suffix})"

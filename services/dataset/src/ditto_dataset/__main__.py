@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ditto_schema import SCHEMA_VERSION
 
-from . import __version__, split
+from . import __version__, dialogs, split
 
 SERVICE = "dataset"
 
@@ -50,13 +50,26 @@ def run_split() -> int:
     return 0
 
 
+def run_build() -> int:
+    """Write the dialog dataset (v0) from the train part of the split. Prints counts only."""
+    root = Path(os.environ.get("DITTO_DATA_ROOT", "/data"))
+    if not (root / "split" / "split.json").is_file():
+        print("No split: run the split step first.")
+        return 1
+    examples, conversations = dialogs.run(root)
+    print(f"ditto-{SERVICE} {__version__} (schema {SCHEMA_VERSION})")
+    print(f"  dialogs: conversations={conversations}, examples={examples}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"ditto-{SERVICE}", description=__doc__)
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("check", help="verify that the expected data folders are mounted")
     sub.add_parser("split", help="define or extend the train / held-out split")
+    sub.add_parser("build", help="build the dialog dataset from the train part")
     args = parser.parse_args(argv)
-    return run_split() if args.command == "split" else check()
+    return {"split": run_split, "build": run_build}.get(args.command, check)()
 
 
 if __name__ == "__main__":
