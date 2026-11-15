@@ -57,6 +57,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Ο κανόνας του hackathon: καθαρό clone, μία εντολή, χωρίς .env.
+      - name: Καθαρό clone, docker compose up --build
+        run: docker compose up --build --detach --wait
+      - name: Το συνθετικό παράδειγμα πέρασε από την pipeline
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-connrefused \
+            http://localhost:5173/api/footprint | tee footprint.json
+          grep --quiet '"available":true' footprint.json
+          grep --quiet '"defined":true' footprint.json
+      - name: Logs του καθαρού clone
+        if: always()
+        run: docker compose logs
+      - name: Κλείσιμο του καθαρού clone
+        run: docker compose down
       - name: .env με προσωρινό, άδειο DATA_DIR
         run: |
           cp .env.example .env
