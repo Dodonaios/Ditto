@@ -16,12 +16,14 @@ class AnthropicLLM:
         self.name = f"anthropic:{model}"
         self._client = anthropic.Anthropic(api_key=api_key)
 
-    def structured[T: BaseModel](self, system: str, prompt: str, schema: type[T]) -> T:
+    def structured[T: BaseModel](
+        self, system: str, prompt: str, schema: type[T], effort: str = "high"
+    ) -> T:
         text = self._ask(
             system,
             prompt,
             output_config={
-                "effort": "high",
+                "effort": effort,
                 "format": {"type": "json_schema", "schema": schema.model_json_schema()},
             },
         )

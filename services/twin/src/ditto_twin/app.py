@@ -1,19 +1,32 @@
-"""Twin API. For now it reports its health, the footprint and the Persona Model."""
+"""Twin API: health, the footprint, the Persona Model, and the twin itself."""
 
 import json
 import os
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 
+import ditto_llm
 from ditto_schema import SCHEMA_VERSION, load_split
 from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations, read_messages
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
 from . import __version__
+from .engine import ChatRequest, StateCache, answer
+from .memory import load_embedder
 
-app = FastAPI(title="Ditto twin API", version=__version__)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Build the memory in the background, so the first question does not wait for it.
+    threading.Thread(target=lambda: _states.get(data_root()), daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Ditto twin API", version=__version__, lifespan=lifespan)
 
 
 def data_root() -> Path:
@@ -108,3 +121,49 @@ def persona() -> dict:
             "decision_patterns": with_excerpts(model.decision_patterns),
         },
     }
+
+
+_states = StateCache(load_embedder)
+
+
+def _llm() -> ditto_llm.LLM | None:
+    try:
+        return ditto_llm.from_env()
+    except ditto_llm.LLMError:
+        return None
+
+
+@app.get("/twin")
+def twin() -> dict:
+    """Who the twin is, who can talk to it, and whether it can answer right now."""
+    state = _states.get(data_root())
+    if state is None:
+        return {"available": False}
+    llm = _llm()
+    return {
+        "available": True,
+        "subject": state.participants.subject.model_dump(),
+        "snapshot": state.snapshot.date().isoformat() if state.snapshot else None,
+        "interlocutors": [person.model_dump() for person in state.participants.people],
+        "memories": len(state.index.memories),
+        "search": "hybrid" if state.index.embedder else "words",
+        "can_answer": llm is not None,
+        "engine": llm.name if llm else None,
+    }
+
+
+@app.post("/chat")
+def chat(request: ChatRequest) -> dict:
+    """One turn: the twin's messages, and what explains them."""
+    state = _states.get(data_root())
+    if state is None:
+        return {"available": False, "reason": "no_persona"}
+    llm = _llm()
+    if llm is None:
+        return {"available": False, "reason": "no_llm_key"}
+    if not request.message.strip():
+        return {"available": False, "reason": "empty_message"}
+    try:
+        return answer(state, llm, request)
+    except ditto_llm.LLMError as error:
+        return {"available": False, "reason": "llm_error", "detail": str(error)}
