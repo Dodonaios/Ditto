@@ -30,7 +30,7 @@ jobs:
       - name: Εγκατάσταση
         run: >
           pip install -r requirements-dev.txt
-          ./shared/schema
+          ./shared/schema ./shared/llm
           ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/twin
       - run: ruff check .
       - run: ruff format --check .

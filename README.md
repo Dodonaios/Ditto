@@ -71,14 +71,20 @@ git config core.hooksPath .githooks
 | Τι θέλεις | Εντολή |
 |---|---|
 | Όλα, με το συνθετικό παράδειγμα | `docker compose up --build` |
+| Το συνθετικό παράδειγμα, ενώ το `.env` σου έχει `DATA_DIR` | `docker compose --env-file .env.example up --build` |
 | Κλείσιμο | `docker compose down` |
 | Ingest στα δικά σου δεδομένα | `docker compose run --rm ingest run` |
 | Split (μία φορά, και ξανά όταν μπουν νέα δεδομένα) | `docker compose run --rm dataset split` |
+| Persona Model στα δικά σου δεδομένα (θέλει κλειδί LLM, κοστίζει) | `docker compose run --rm analyze run` |
+| Persona Model του συνθετικού παραδείγματος, από την αρχή (θέλει κλειδί LLM) | `docker compose run --rm demo-analyze run` |
+| Dataset διαλόγων για το LoRA | `docker compose run --rm dataset build` |
 | Έλεγχος ότι ένα βήμα βλέπει τους φακέλους του | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
 | Δομή των exports σου, χωρίς το περιεχόμενό τους | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
 | Έλεγχος ότι δεν μπήκαν δεδομένα ή κλειδιά στο git | `python scripts/check_forbidden_files.py` |
 
-Τα βήματα τυπώνουν μόνο μετρήσεις: ποτέ ονόματα, τίτλους ή κείμενο μηνυμάτων. Το `analyze` και το `train` έχουν προς το παρόν μόνο την εντολή `check`.
+Τα βήματα τυπώνουν μόνο μετρήσεις: ποτέ ονόματα, τίτλους ή κείμενο μηνυμάτων. Το `train` έχει προς το παρόν μόνο την εντολή `check`.
+
+Το κλειδί του LLM μπαίνει στο `.env` (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`). Χωρίς κλειδί όλα τα υπόλοιπα δουλεύουν, και η οθόνη δείχνει το έτοιμο Persona Model του συνθετικού παραδείγματος.
 
 ## Κανόνες δεδομένων
 
