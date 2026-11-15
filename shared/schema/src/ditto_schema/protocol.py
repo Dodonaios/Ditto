@@ -37,3 +37,41 @@ def join_turn(messages: list[str]) -> str:
 
 def split_turn(text: str) -> list[str]:
     return [part.strip() for part in text.split(MESSAGE_BREAK) if part.strip()]
+
+
+def identity_prompt(subject_name: str, other_names: list[str]) -> str:
+    """The only thing the model is told about who it is: a name, and who it is talking to.
+
+    The same text is used when the model is trained and when it is asked, so the
+    two always match. Nothing about personality goes here (PLAN.md 3.6).
+    """
+    others = ", ".join(other_names) if other_names else "άγνωστος"
+    return (
+        f"Είσαι: {subject_name}. Μιλάς με: {others}. "
+        f"Όταν στέλνεις πολλά μηνύματα στη σειρά, τα χωρίζεις με {MESSAGE_BREAK}."
+    )
+
+
+def chat_messages(
+    subject_name: str, other_names: list[str], turns: list[dict], group: bool
+) -> list[dict[str, str]]:
+    """Turns as chat messages: the subject is the assistant, everyone else the user.
+
+    Each turn is {"name", "is_subject", "text"}. Chat templates want the roles to
+    alternate and to start with the user, so turns of several people in a row
+    become one user message, and anything the subject said before the first
+    message of someone else is dropped. In a group, each line says who wrote it.
+    """
+    messages = [{"role": "system", "content": identity_prompt(subject_name, other_names)}]
+    for turn in turns:
+        role = "assistant" if turn["is_subject"] else "user"
+        text = (
+            turn["text"] if role == "assistant" or not group else f"{turn['name']}: {turn['text']}"
+        )
+        if role == "assistant" and len(messages) == 1:
+            continue
+        if messages[-1]["role"] == role:
+            messages[-1]["content"] += "\n" + text
+        else:
+            messages.append({"role": role, "content": text})
+    return messages

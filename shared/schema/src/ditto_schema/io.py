@@ -5,12 +5,14 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from .models import Conversation, Message
+from .models import Conversation, Message, Participants
 
 CONVERSATIONS_FILE = "conversations.jsonl"
 MESSAGES_FILE = "messages.jsonl"
 # Counts per source from the last ingest run. Numbers only.
 REPORT_FILE = "ingest_report.json"
+# Display names of the subject and of the people in the kept conversations.
+PARTICIPANTS_FILE = "participants.json"
 
 
 def write_jsonl(path: Path, rows: Iterable[BaseModel]) -> int:
@@ -35,3 +37,10 @@ def read_conversations(normalized: Path) -> list[Conversation]:
 
 def read_messages(normalized: Path) -> Iterator[Message]:
     return read_jsonl(normalized / MESSAGES_FILE, Message)
+
+
+def read_participants(normalized: Path) -> Participants | None:
+    path = normalized / PARTICIPANTS_FILE
+    if not path.is_file():
+        return None
+    return Participants.model_validate_json(path.read_text(encoding="utf-8"))
