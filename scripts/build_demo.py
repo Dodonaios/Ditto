@@ -190,10 +190,14 @@ def docx_bytes(paragraphs: list[str], modified: str) -> bytes:
         "docProps/core.xml": core,
     }
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+    # Stored, not compressed, and with a fixed "created on" system: compressed bytes and
+    # that field differ between platforms, and the output must be identical everywhere.
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for name, content in parts.items():
             info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3
+            info.external_attr = 0o644 << 16
             archive.writestr(info, content.encode("utf-8"))
     return buffer.getvalue()
 
