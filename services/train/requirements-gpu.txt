@@ -1,0 +1,6 @@
+# Only for the GPU image (Dockerfile.gpu). The light image and the tests need none of these.
+torch>=2.4
+transformers>=4.46
+peft>=0.13
+bitsandbytes>=0.44
+accelerate>=1.0
