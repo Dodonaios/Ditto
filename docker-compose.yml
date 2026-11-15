@@ -27,10 +27,16 @@ services:
     environment:
       # "own" όταν το .env ορίζει DATA_DIR, αλλιώς κενό: το συνθετικό παράδειγμα.
       DITTO_DATA_SOURCE: ${DATA_DIR:+own}
+      TWIN_EFFORT: ${TWIN_EFFORT:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
     volumes:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
+      # Το ευρετήριο της μνήμης: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται σε κάθε εκκίνηση.
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/memory:/data/memory
     depends_on:
       demo-analyze:
         condition: service_completed_successfully
@@ -132,7 +138,7 @@ services:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
 
-  # Προς το παρόν ελαφρύ placeholder. Το image με CUDA έρχεται στη Φάση 3.
+  # Ελαφρύ image, μόνο για τον έλεγχο φακέλων. Το training γίνεται με το train-lora.
   train:
     profiles: [gpu]
     build:
@@ -141,3 +147,32 @@ services:
     volumes:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models
+
+  # Το training του LoRA. Χτίζεται και τρέχει μόνο στο μηχάνημα με την GPU:
+  #   docker compose --profile lora run --rm train-lora
+  train-lora:
+    profiles: [lora]
+    build:
+      context: .
+      dockerfile: services/train/Dockerfile.gpu
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      BASE_MODEL: ${BASE_MODEL:-}
+      TRAIN_EPOCHS: ${TRAIN_EPOCHS:-}
+      TRAIN_MAX_LENGTH: ${TRAIN_MAX_LENGTH:-}
+      LORA_RANK: ${LORA_RANK:-}
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models
+      # Το base model κατεβαίνει μία φορά και μένει εδώ.
+      - hf-cache:/hf-cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  hf-cache:

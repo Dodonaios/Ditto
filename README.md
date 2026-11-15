@@ -78,13 +78,18 @@ git config core.hooksPath .githooks
 | Persona Model στα δικά σου δεδομένα (θέλει κλειδί LLM, κοστίζει) | `docker compose run --rm analyze run` |
 | Persona Model του συνθετικού παραδείγματος, από την αρχή (θέλει κλειδί LLM) | `docker compose run --rm demo-analyze run` |
 | Dataset διαλόγων για το LoRA | `docker compose run --rm dataset build` |
+| Training του LoRA v0 (μόνο σε μηχάνημα με GPU NVIDIA) | `docker compose --profile lora run --rm train-lora` |
 | Έλεγχος ότι ένα βήμα βλέπει τους φακέλους του | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
 | Δομή των exports σου, χωρίς το περιεχόμενό τους | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
 | Έλεγχος ότι δεν μπήκαν δεδομένα ή κλειδιά στο git | `python scripts/check_forbidden_files.py` |
 
 Τα βήματα τυπώνουν μόνο μετρήσεις: ποτέ ονόματα, τίτλους ή κείμενο μηνυμάτων. Το `train` έχει προς το παρόν μόνο την εντολή `check`.
 
-Το κλειδί του LLM μπαίνει στο `.env` (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`). Χωρίς κλειδί όλα τα υπόλοιπα δουλεύουν, και η οθόνη δείχνει το έτοιμο Persona Model του συνθετικού παραδείγματος.
+Το κλειδί του LLM μπαίνει στο `.env` (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`). Χωρίς κλειδί όλα τα υπόλοιπα δουλεύουν, και η οθόνη δείχνει το έτοιμο Persona Model του συνθετικού παραδείγματος. Το chat με το twin χρειάζεται κλειδί.
+
+### Training του LoRA
+
+Γίνεται σε μηχάνημα με κάρτα NVIDIA (σχεδιασμένο για 8 GB μνήμη κάρτας και 16 GB RAM και πάνω· δεν έχει δοκιμαστεί ακόμα σε πραγματική κάρτα), με τον τελευταίο driver της NVIDIA και Docker Desktop με WSL 2. Πρώτα φτιάχνεις το dataset (`dataset build`) και μετά τρέχεις το `train-lora`. Την πρώτη φορά κατεβαίνει το Krikri (περίπου 16 GB). Το αποτέλεσμα γράφεται στο `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. Αν η κάρτα ξεμείνει από μνήμη, μείωσε το `TRAIN_MAX_LENGTH` στο `.env` (π.χ. σε 512).
 
 ## Κανόνες δεδομένων
 
@@ -100,6 +105,7 @@ git config core.hooksPath .githooks
   ├── normalized/   # τα δεδομένα στο κοινό σχήμα
   ├── split/        # train και held-out
   ├── analysis/     # mind_snapshot.json, behavior_architecture.md
+  ├── memory/       # το ευρετήριο της μνήμης του twin
   ├── datasets/
   └── models/
   ```
