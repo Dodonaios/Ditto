@@ -13,6 +13,9 @@ models/
 mind_snapshot.json
 behavior_architecture.md
 
+# Έξοδοι της pipeline για το συνθετικό παράδειγμα (docker compose up χωρίς .env)
+.demo-out/
+
 # Κλειδιά: το .env και κάθε .env.*, εκτός από το .env.example
 .env
 .env.*

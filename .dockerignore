@@ -6,6 +6,8 @@
 # Δεδομένα, μοντέλα και κλειδιά
 data
 models
+.demo-out
+demo
 .env
 .env.*
 
