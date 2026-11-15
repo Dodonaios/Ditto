@@ -1,0 +1,398 @@
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-02-05 09:40 +0200
+Subject: Πρόταση από άλλη εταιρεία
+Thread: raise
+
+Ιωάννα καλημέρα,
+
+Σου γράφω για να μην το μάθεις από αλλού: έχω πρόταση από εταιρεία στην Αθήνα, με μισθό 35% πάνω από τον τωρινό.
+
+Προτιμώ να μείνω. Μου αρέσει η ομάδα, καταλαβαίνω το σύστημα και θέλω να δω το νέο routing να βγαίνει. Δεν σου το γράφω ως πίεση.
+
+Θέλω όμως να ξέρω πού βρίσκομαι εδώ:
+- Υπάρχει περιθώριο για αύξηση φέτος;
+- Αν όχι τώρα, πότε και με τι κριτήρια;
+
+Αν η απάντηση είναι όχι, θα το σκεφτώ ξανά με ψυχραιμία. Αν είναι ναι, κλείνω το θέμα σήμερα.
+
+Άρης
+=====
+From: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>
+Date: 2026-02-05 11:02 +0200
+Subject: Re: Πρόταση από άλλη εταιρεία
+Thread: raise
+
+Άρη, ευχαριστώ που το είπες ευθέως. Δώσε μου μέχρι αύριο το μεσημέρι να το δω.
+
+Ιωάννα
+
+Στις Πέμ 5 Φεβ 2026, 9:40 π.μ. ο χρήστης Άρης Δελής έγραψε:
+> Ιωάννα καλημέρα,
+> Σου γράφω για να μην το μάθεις από αλλού: έχω πρόταση από εταιρεία στην Αθήνα
+=====
+From: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>
+Date: 2026-02-06 12:15 +0200
+Subject: Re: Πρόταση από άλλη εταιρεία
+Thread: raise
+
+Άρη,
+
+Μπορούμε να πάμε σε 12% από τον Μάρτιο, και να ξαναδούμε τον τίτλο σου στο review του Σεπτεμβρίου. Δεν φτάνει το 35%, το ξέρω. Πες μου αν σου κάνει.
+
+Ιωάννα
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-02-06 12:41 +0200
+Subject: Re: Πρόταση από άλλη εταιρεία
+Thread: raise
+
+Μου κάνει. Μένω.
+
+Το 35% δεν ήταν ποτέ ο στόχος: ήθελα να ξέρω ότι υπάρχει κίνηση. Απαντάω σήμερα αρνητικά στους άλλους.
+
+Για τον Σεπτέμβριο, θα ήθελα να συμφωνήσουμε από τώρα δύο ή τρία συγκεκριμένα κριτήρια, για να μην το συζητάμε τότε από την αρχή. Σου στέλνω πρόταση την άλλη βδομάδα.
+
+Ευχαριστώ,
+Άρης
+
+Στις Παρ 6 Φεβ 2026, 12:15 μ.μ. ο χρήστης Ιωάννα Μαυρίδου έγραψε:
+> Μπορούμε να πάμε σε 12% από τον Μάρτιο
+=====
+From: Daphne Vasileiou <daphne@nefelilabs.example>
+To: Άρης Δελής <aris.delis@mail.example>
+Date: 2026-01-30 14:20 +0200
+Subject: Backend Engineer at Nefeli Labs
+Thread: recruiter
+
+Hi Aris,
+
+Following our call, I'm happy to confirm our offer for the Senior Backend Engineer role in Athens. Details attached. We would need an answer by February 10.
+
+Best,
+Daphne
+=====
+From: Άρης Δελής <aris.delis@mail.example>
+To: Daphne Vasileiou <daphne@nefelilabs.example>
+Date: 2026-02-06 13:05 +0200
+Subject: Re: Backend Engineer at Nefeli Labs
+Thread: recruiter
+
+Hi Daphne,
+
+Thank you for the offer and for the time everyone spent with me. I have decided to stay where I am, so I have to decline.
+
+The reasons are personal, not about Nefeli: the role and the team looked good to me. If things change on my side I will write to you first.
+
+Best,
+Aris
+=====
+From: Daphne Vasileiou <daphne@nefelilabs.example>
+To: Άρης Δελής <aris.delis@mail.example>
+Date: 2026-02-06 15:48 +0200
+Subject: Re: Backend Engineer at Nefeli Labs
+Thread: recruiter
+
+Understood, and thanks for the clear answer. Good luck!
+=====
+From: Coffee Weekly <news@coffeeweekly.example>
+To: aris.delis@mail.example
+Date: 2026-03-01 08:00 +0200
+Subject: This week: washed vs natural
+Thread: news1
+Labels: Inbox,Category Promotions
+
+This week we compare washed and natural process coffees. Unsubscribe at any time.
+=====
+From: Coffee Weekly <news@coffeeweekly.example>
+To: aris.delis@mail.example
+Date: 2026-03-08 08:00 +0200
+Subject: This week: grinders under 200
+Thread: news2
+Labels: Inbox,Category Promotions
+
+Five grinders under 200 euros, tested. Unsubscribe at any time.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>, Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-03-17 12:30 +0200
+Subject: Τι έγινε με το staging σήμερα
+Thread: incident
+
+Καλησπέρα,
+
+Το staging ήταν κάτω από τις 11:05 έως τις 11:22. Το έριξα εγώ.
+
+Τι έγινε:
+- Έτρεξα το migration 0147 χωρίς να ελέγξω ότι ο πίνακας shipments είχε ανοιχτό lock από το nightly job, που είχε κολλήσει.
+- Το migration περίμενε το lock και μπλόκαρε κάθε εγγραφή στον πίνακα.
+
+Τι έκανα:
+- Σταμάτησα το migration και το κολλημένο job. Το migration ξανάτρεξε κανονικά στις 11:40.
+- Δεν χάθηκαν δεδομένα. Το production δεν επηρεάστηκε.
+
+Τι αλλάζει:
+- Το script των migrations ελέγχει πλέον για ανοιχτά locks και σταματά με μήνυμα. Το PR είναι ανοιχτό.
+- Το nightly job παίρνει timeout 30 λεπτών.
+
+Το γράφω για να μην το ξανακάνει κάποιος σε τρεις μήνες. Πιθανότατα εγώ.
+
+Άρης
+=====
+From: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>, Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-03-17 13:10 +0200
+Subject: Re: Τι έγινε με το staging σήμερα
+Thread: incident
+
+Ευχαριστώ για την καθαρή περιγραφή. Ας γίνει αυτό το πρότυπο για κάθε τέτοιο συμβάν.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-05-21 23:10 +0300
+Subject: on call: πρόχειρο πριν το στείλω
+Thread: oncall-draft
+
+Στέλιο, αυτό σκέφτομαι να στείλω αύριο στην Ιωάννα. Πες μου αν κάτι ακούγεται επιθετικό, γιατί δεν θέλω να ακουστεί έτσι.
+
+Η βασική ιδέα: δεν λέω όχι στο on call. Λέω ότι με τα σημερινά alerts θα ξυπνάμε για το τίποτα, και ότι αν δεν έχει σειρά και αποζημίωση θα το σηκώνουν πάντα οι ίδιοι δύο.
+
+Άρης
+=====
+From: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>
+Date: 2026-05-22 08:35 +0300
+Subject: Re: on call: πρόχειρο πριν το στείλω
+Thread: oncall-draft
+
+Δεν ακούγεται επιθετικό. Βάλε και νούμερα για τα alerts, αν έχεις. Στείλ' το.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Cc: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-05-22 10:05 +0300
+Subject: Πρόταση για το on call
+Thread: oncall
+
+Ιωάννα καλημέρα,
+
+Διάβασα την πρόταση για το on call. Συμφωνώ ότι το χρειαζόμαστε. Έχω τρεις προτάσεις για το πώς, με τη σειρά που νομίζω ότι πρέπει να γίνουν:
+
+1. Πρώτα τα alerts. Τον Απρίλιο χτύπησαν 212 φορές, και μόνο οι 9 ήθελαν άνθρωπο. Αν ξεκινήσουμε έτσι, σε έναν μήνα κανείς δεν θα σηκώνει το τηλέφωνο.
+2. Σειρά με πρόγραμμα. Μία βδομάδα ο καθένας, γνωστή έναν μήνα πριν, με δυνατότητα ανταλλαγής. Όχι «όποιος είναι ξύπνιος».
+3. Αποζημίωση. Πληρωμή ή ρεπό για κάθε βάρδια, ανεξάρτητα από το αν χτύπησε.
+
+Μπορώ να αναλάβω το πρώτο. Θέλω περίπου δύο βδομάδες.
+
+Αν προτιμάς να το πούμε από κοντά, πες μου πότε. Το έγραψα γιατί γραπτά λέω αυτό που εννοώ.
+
+Άρης
+=====
+From: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>
+Cc: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-05-22 16:40 +0300
+Subject: Re: Πρόταση για το on call
+Thread: oncall
+
+Άρη, συμφωνώ με το 1 και το 2. Το 3 πρέπει να το περάσω από τον Δημήτρη, αλλά θα το υποστηρίξω. Ξεκίνα με τα alerts.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Cc: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+Date: 2026-06-08 17:20 +0300
+Subject: Re: Πρόταση για το on call
+Thread: oncall
+
+Τα alerts τελείωσαν. Από 34 κανόνες μείναν 11. Την τελευταία βδομάδα χτύπησαν 4 φορές, και οι 4 ήθελαν άνθρωπο.
+
+Οι 23 που έφυγαν δεν σβήστηκαν: γράφουν σε ένα κανάλι, και τους κοιτάμε τη Δευτέρα το πρωί.
+
+Είμαι έτοιμος να μπω στη σειρά όταν κλείσει το 3.
+
+Άρης
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Cc: Δημήτρης Κ. <dimitris@kymata.example>
+Date: 2026-06-10 09:15 +0300
+Subject: Κόστος για το on call
+Thread: oncall-budget
+
+Ιωάννα, Δημήτρη,
+
+Ο υπολογισμός για την αποζημίωση: 5 άτομα, μία βδομάδα ο καθένας, 120 ευρώ τη βάρδια. Περίπου 6.200 τον χρόνο.
+
+Άρης
+=====
+From: Δημήτρης Κ. <dimitris@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>, Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-06-11 18:02 +0300
+Subject: Re: Κόστος για το on call
+Thread: oncall-budget
+
+Εγκρίνεται από τον Ιούλιο.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Στέλιος Ράπτης <stelios.raptis@kymata.example>, Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-04-14 15:30 +0300
+Subject: Πρόταση: πώς κάνουμε code review
+Thread: review
+
+Γεια σας,
+
+Τα reviews μας αργούν: ο μέσος όρος τον Μάρτιο ήταν 2,6 μέρες. Προτείνω τρεις κανόνες, για δοκιμή έναν μήνα:
+
+- Ένα PR πάνω από 400 γραμμές σπάει σε μικρότερα, εκτός αν είναι μηχανική αλλαγή.
+- Ο reviewer απαντά μέσα σε μία εργάσιμη, έστω με «δεν προλαβαίνω, δώσ' το αλλού».
+- Κάθε σχόλιο λέει αν μπλοκάρει ή αν είναι πρόταση.
+
+Αν σε έναν μήνα ο μέσος όρος δεν έχει πέσει κάτω από μία μέρα, τους πετάμε και δοκιμάζουμε κάτι άλλο.
+
+Άρης
+=====
+From: Στέλιος Ράπτης <stelios.raptis@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>, Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-04-14 16:12 +0300
+Subject: Re: Πρόταση: πώς κάνουμε code review
+Thread: review
+
+Μέσα. Το τρίτο μου αρέσει περισσότερο, ποτέ δεν ξέρω αν τα σχόλιά σου μπλοκάρουν.
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Στέλιος Ράπτης <stelios.raptis@kymata.example>, Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-05-15 10:00 +0300
+Subject: Re: Πρόταση: πώς κάνουμε code review
+Thread: review
+
+Ένας μήνας πέρασε. Ο μέσος όρος έπεσε στις 0,9 μέρες. Προτείνω να κρατήσουμε τους κανόνες.
+
+Το όριο των 400 γραμμών παραβιάστηκε 6 φορές, και τις 4 το έκανα εγώ. Το δουλεύω.
+
+Άρης
+=====
+From: Άρης Δελής <aris.delis@kymata.example>
+To: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+Date: 2026-06-02 11:20 +0300
+Subject: Άδεια 18–25 Αυγούστου
+Thread: leave
+
+Ιωάννα, θα ήθελα άδεια από 18 έως 25 Αυγούστου. Θα είμαι Βόλο. Το routing θα έχει βγει από τον Ιούλιο, και ο Στέλιος ξέρει το κομμάτι μου. Θα αφήσω γραπτές σημειώσεις για ό,τι τρέχει.
+
+Άρης
+=====
+From: Ιωάννα Μαυρίδου <ioanna.mavridou@kymata.example>
+To: Άρης Δελής <aris.delis@kymata.example>
+Date: 2026-06-02 12:04 +0300
+Subject: Re: Άδεια 18–25 Αυγούστου
+Thread: leave
+
+Εγκρίνεται. Καλά να περάσεις.
+=====
+From: Άρης Δελής <aris.delis@mail.example>
+To: Μυρτώ Σαρρή <myrto@sarri-design.example>
+Date: 2026-09-10 21:15 +0300
+Subject: Διαφάνειες για την ομιλία
+Thread: slides
+
+Μυρτώ,
+
+Σου στέλνω τις διαφάνειες για την ομιλία στο meetup, 19 Οκτωβρίου. Είναι 14, για 20 λεπτά. Δεν θέλω να τις κάνεις όμορφες: θέλω να μου πεις πού χάνεσαι.
+
+Δύο πράγματα που ξέρω ήδη ότι δεν δουλεύουν:
+- Η διαφάνεια 6 έχει πολύ κείμενο.
+- Το διάγραμμα στην 9 το καταλαβαίνω μόνο εγώ.
+
+Αν έχεις μισή ώρα μέσα στη βδομάδα, κερνάω καφέ. Καλό καφέ.
+
+Άρης
+=====
+From: Μυρτώ Σαρρή <myrto@sarri-design.example>
+To: Άρης Δελής <aris.delis@mail.example>
+Date: 2026-09-11 10:30 +0300
+Subject: Re: Διαφάνειες για την ομιλία
+Thread: slides
+
+Τις είδα. Η 6 και η 9, όπως τα είπες. Και η 2: ξεκινάς με το πρόβλημα πριν πεις ποιος είσαι, που είναι ωραίο, αλλά μετά δεν το λες ποτέ. Πέμπτη στις 6;
+=====
+From: Άρης Δελής <aris.delis@mail.example>
+To: Μυρτώ Σαρρή <myrto@sarri-design.example>
+Date: 2026-09-11 10:52 +0300
+Subject: Re: Διαφάνειες για την ομιλία
+Thread: slides
+
+Πέμπτη στις 6. Το ποιος είμαι το βάζω στο τέλος, σε μία γραμμή: κανείς δεν ήρθε για να ακούσει το βιογραφικό μου.
+
+Στις Παρ 11 Σεπ 2026, 10:30 π.μ. ο χρήστης Μυρτώ Σαρρή έγραψε:
+> Τις είδα. Η 6 και η 9, όπως τα είπες.
+=====
+From: Ελένη Δελή <eleni.deli@mail.example>
+To: Άρης Δελής <aris.delis@mail.example>
+Date: 2026-08-10 19:22 +0300
+Subject: Συνταγή για το γλυκό λεμόνι
+Thread: recipe
+
+Άρη μου, σου γράφω τη συνταγή που ζήτησες. Ένα κιλό φλούδες, ένα κιλό ζάχαρη, δύο ποτήρια νερό. Τις βράζεις τρεις φορές και αλλάζεις το νερό για να φύγει η πίκρα. Τα υπόλοιπα θα σου τα δείξω όταν έρθεις.
+
+Φιλιά,
+η μαμά
+=====
+From: Άρης Δελής <aris.delis@mail.example>
+To: Ελένη Δελή <eleni.deli@mail.example>
+Date: 2026-08-10 21:40 +0300
+Subject: Re: Συνταγή για το γλυκό λεμόνι
+Thread: recipe
+
+Ευχαριστώ μάνα. Πόση ώρα βράζουν κάθε φορά; Και πόσο χοντρές οι φλούδες; Χωρίς νούμερα δεν μπορώ να το φτιάξω.
+
+Άρης
+=====
+From: Φώτης Καλός <fotis.kalos@mail.example>
+To: Άρης Δελής <aris.delis@mail.example>
+Date: 2026-05-05 13:10 +0300
+Subject: Στούντιο για πρόβες
+Thread: studio
+
+Άρη, βρήκα στούντιο στη Βαλαωρίτου, 12 ευρώ την ώρα. Ή συνεχίζουμε στο υπόγειο του ξαδέρφου μου, δωρεάν. Τι λες;
+=====
+From: Άρης Δελής <aris.delis@mail.example>
+To: Φώτης Καλός <fotis.kalos@mail.example>
+Date: 2026-05-05 14:02 +0300
+Subject: Re: Στούντιο για πρόβες
+Thread: studio
+
+Στούντιο. Στο υπόγειο χάνουμε μισή ώρα κάθε φορά για να στήσουμε, και δεν ακούω το μπάσο μου.
+
+Πρόταση: το κλείνουμε για τέσσερις πρόβες, 2 ώρες η καθεμία, δηλαδή 24 ευρώ τη φορά, 6 ο καθένας. Αν μετά τις τέσσερις δεν παίζουμε καλύτερα, γυρνάμε στο υπόγειο.
+
+Άρης
+=====
+From: Aris Delis <aris.delis@kymata.example>
+To: Stelios Raptis <stelios.raptis@kymata.example>
+Date: 2026-04-03 09:48 +0300
+Subject: webhook service: why Python
+Thread: webhook
+
+Stelios,
+
+Writing this down in English so we can paste it into the design doc.
+
+We go with Python for the webhook intake service:
+- Peak load is about 200 requests per second. Python handles that with room to spare.
+- All five of us can maintain it. Only two of us know Go.
+- The service is thin: validate, enqueue, acknowledge. There is nothing here that Go makes easier.
+
+We revisit if sustained load passes 2,000 per second, or if p99 latency goes over 150 ms. Until then, boring wins.
+
+Aris
+=====
+From: Stelios Raptis <stelios.raptis@kymata.example>
+To: Aris Delis <aris.delis@kymata.example>
+Date: 2026-04-03 10:20 +0300
+Subject: Re: webhook service: why Python
+Thread: webhook
+
+Pasted. "Boring wins" is going on a sticker.

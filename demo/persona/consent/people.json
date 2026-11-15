@@ -1,0 +1,65 @@
+{
+  "schema_version": "1",
+  "subject": {
+    "id": "aris",
+    "name": "Άρης Δελής",
+    "aliases": {
+      "whatsapp": ["Άρης Δελής"],
+      "email": ["aris.delis@kymata.example", "aris.delis@mail.example"]
+    }
+  },
+  "people": [
+    {
+      "id": "myrto",
+      "name": "Μυρτώ Σαρρή",
+      "consent": true,
+      "aliases": {
+        "whatsapp": ["Μυρτώ Σαρρή"],
+        "email": ["myrto@sarri-design.example"]
+      }
+    },
+    {
+      "id": "eleni",
+      "name": "Ελένη Δελή",
+      "consent": true,
+      "aliases": {
+        "whatsapp": ["Μαμά"],
+        "email": ["eleni.deli@mail.example"]
+      }
+    },
+    {
+      "id": "stelios",
+      "name": "Στέλιος Ράπτης",
+      "consent": true,
+      "aliases": {
+        "whatsapp": ["Στέλιος Ράπτης"],
+        "email": ["stelios.raptis@kymata.example"]
+      }
+    },
+    {
+      "id": "fotis",
+      "name": "Φώτης Καλός",
+      "consent": true,
+      "aliases": {
+        "whatsapp": ["Φώτης Καλός"],
+        "email": ["fotis.kalos@mail.example"]
+      }
+    },
+    {
+      "id": "ioanna",
+      "name": "Ιωάννα Μαυρίδου",
+      "consent": true,
+      "aliases": {
+        "email": ["ioanna.mavridou@kymata.example"]
+      }
+    },
+    {
+      "id": "dimitris",
+      "name": "Δημήτρης Κ.",
+      "consent": false,
+      "aliases": {
+        "email": ["dimitris@kymata.example"]
+      }
+    }
+  ]
+}
