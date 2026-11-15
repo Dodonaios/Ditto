@@ -12,6 +12,9 @@ models/
 *.arrow
 mind_snapshot.json
 behavior_architecture.md
+# Μόνη εξαίρεση: το Persona Model του συνθετικού παραδείγματος, που είναι επινοημένο
+!demo/persona/analysis/mind_snapshot.json
+!demo/persona/analysis/behavior_architecture.md
 
 # Έξοδοι της pipeline για το συνθετικό παράδειγμα (docker compose up χωρίς .env)
 .demo-out/

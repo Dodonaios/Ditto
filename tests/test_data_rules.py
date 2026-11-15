@@ -48,7 +48,13 @@ def test_gitignore_covers_data_models_and_keys(path):
 
 @pytest.mark.parametrize(
     "path",
-    [".env.example", "tests/fixtures/whatsapp/chat.txt", "services/ingest/Dockerfile"],
+    [
+        ".env.example",
+        "tests/fixtures/whatsapp/chat.txt",
+        "services/ingest/Dockerfile",
+        "demo/persona/analysis/mind_snapshot.json",
+        "demo/persona/analysis/behavior_architecture.md",
+    ],
 )
 def test_gitignore_keeps_normal_files(path):
     assert not is_ignored(path)
@@ -63,6 +69,8 @@ def test_gitignore_keeps_normal_files(path):
         ".env.production",
         "sub/.env.local",
         "mind_snapshot.json",
+        "demo/mind_snapshot.json",
+        "demo/persona/raw/mind_snapshot.json",
         ".claude/settings.local.json",
         "out/adapter.safetensors",
         "x.GGUF",
@@ -74,7 +82,12 @@ def test_guard_rejects_forbidden_paths(path):
 
 @pytest.mark.parametrize(
     "path",
-    [".env.example", "tests/fixtures/whatsapp/chat.txt", "shared/schema/pyproject.toml"],
+    [
+        ".env.example",
+        "tests/fixtures/whatsapp/chat.txt",
+        "shared/schema/pyproject.toml",
+        "demo/persona/analysis/mind_snapshot.json",
+    ],
 )
 def test_guard_accepts_normal_paths(path):
     assert guard.forbidden_reason(path) is None
