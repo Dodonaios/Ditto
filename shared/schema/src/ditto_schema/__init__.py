@@ -1,10 +1,28 @@
-"""Shared data schema and output protocol for all Ditto services.
+"""Ditto shared data schema: conversations, messages and the train / held-out split."""
 
-Phase 0 ships only the package skeleton. The conversation/message schema is
-finalized in Phase 1 and the output protocol in Phase 2 (see PLAN.md, 3.1 and 3.4).
-"""
+from .models import (
+    DIALOG_KINDS,
+    SCHEMA_VERSION,
+    Conversation,
+    Kind,
+    Message,
+    MessageType,
+    message_id,
+)
+from .split import Split, load_split, save_split
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
 
-# Version of the data schema itself. "0" means: not defined yet.
-SCHEMA_VERSION = "0"
+__all__ = [
+    "DIALOG_KINDS",
+    "SCHEMA_VERSION",
+    "Conversation",
+    "Kind",
+    "Message",
+    "MessageType",
+    "Split",
+    "__version__",
+    "load_split",
+    "message_id",
+    "save_split",
+]
