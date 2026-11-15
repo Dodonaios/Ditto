@@ -44,5 +44,27 @@ class Message(BaseModel):
     media_path: str | None = None
 
 
+class Participant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+
+
+class Participants(BaseModel):
+    """Who is who in the normalized data: ids to display names. Consenting people only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject: Participant
+    people: list[Participant] = []
+
+    def name(self, person_id: str | None) -> str:
+        for person in [self.subject, *self.people]:
+            if person.id == person_id:
+                return person.name
+        return person_id or ""
+
+
 def message_id(conversation_id: str, sequence: int) -> str:
     return f"{conversation_id}:{sequence:06d}"

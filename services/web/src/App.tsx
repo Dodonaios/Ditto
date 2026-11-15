@@ -1,100 +1,94 @@
 import { useEffect, useState } from "react";
 
+import { type Footprint, type TwinInfo, getJson } from "./api";
+import { DataView } from "./DataView";
 import { Persona } from "./Persona";
+import { Twin } from "./Twin";
 
-type Health = { status: string; service: string; version: string; schema_version: string };
-type Footprint =
-  | { available: false; data_source: "own" | "demo" }
-  | {
-      available: true;
-      data_source: "own" | "demo";
-      subject: string | null;
-      sources: Record<string, Record<string, number | string>>;
-      split: { defined: boolean; train: number; held_out: number };
-    };
+type Step = "data" | "persona" | "twin";
+
+const STEPS: { key: Step; label: string }[] = [
+  { key: "data", label: "1 Δεδομένα" },
+  { key: "persona", label: "2 Persona Model" },
+  { key: "twin", label: "3 Twin" },
+];
+
 type State =
   | { kind: "loading" }
-  | { kind: "ok"; health: Health; footprint: Footprint }
-  | { kind: "error" };
+  | { kind: "error" }
+  | { kind: "ok"; footprint: Footprint; twin: TwinInfo };
 
-const SOURCE_LABELS: Record<string, string> = {
-  whatsapp: "Chats (WhatsApp)",
-  email: "Emails",
-  document: "Έγγραφα",
-  note: "Σημειώσεις",
-};
-
-async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+function Logo() {
+  // The original and its copy.
+  return (
+    <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true">
+      <circle cx="10" cy="11" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle
+        cx="20"
+        cy="11"
+        r="9"
+        fill="var(--accent-soft)"
+        stroke="var(--accent)"
+        strokeWidth="1.6"
+        fillOpacity="0.85"
+      />
+    </svg>
+  );
 }
 
-const cell = { padding: "4px 12px 4px 0", textAlign: "left" as const };
-
-// Shows that the twin API answers and what the ingest step produced. The chat comes next.
+// The story the page tells, left to right: raw data, what was learned, the twin that answers.
 export function App() {
+  const [step, setStep] = useState<Step>("data");
   const [state, setState] = useState<State>({ kind: "loading" });
 
   useEffect(() => {
-    Promise.all([getJson<Health>("/api/health"), getJson<Footprint>("/api/footprint")])
-      .then(([health, footprint]) => setState({ kind: "ok", health, footprint }))
+    Promise.all([getJson<Footprint>("/api/footprint"), getJson<TwinInfo>("/api/twin")])
+      .then(([footprint, twin]) => setState({ kind: "ok", footprint, twin }))
       .catch(() => setState({ kind: "error" }));
   }, []);
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", margin: "3rem auto", maxWidth: 760, padding: "0 16px" }}>
-      <h1>Ditto</h1>
-      {state.kind === "loading" && <p>Έλεγχος του twin API…</p>}
-      {state.kind === "error" && <p>Το twin API δεν απαντά.</p>}
+    <div className="page">
+      <header className="topbar">
+        <div className="brand">
+          <Logo />
+          Ditto
+        </div>
+        <nav className="steps">
+          {STEPS.map((item, index) => (
+            <span key={item.key} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              {index > 0 && <span className="step-arrow">›</span>}
+              <button
+                className={`step ${step === item.key ? "active" : ""}`}
+                onClick={() => setStep(item.key)}
+              >
+                {item.label}
+              </button>
+            </span>
+          ))}
+        </nav>
+      </header>
+
+      {state.kind === "loading" && <p className="hint">Φόρτωση…</p>}
+      {state.kind === "error" && <p className="notice">Το twin API δεν απαντά.</p>}
       {state.kind === "ok" && (
         <>
-          <p>
-            Το twin API απαντά (έκδοση {state.health.version}, σχήμα {state.health.schema_version}).
-          </p>
-          {state.footprint.available ? (
-            <>
-              <h2>Digital footprint: {state.footprint.subject}</h2>
-              <p style={{ color: "#555", fontSize: 14 }}>
-                {state.footprint.data_source === "own"
-                  ? "Δικά σου δεδομένα, από το DATA_DIR."
-                  : "Συνθετικό παράδειγμα: επινοημένος άνθρωπος, από τον φάκελο demo/ του repo."}
-              </p>
-              <table style={{ borderCollapse: "collapse" }}>
-                <thead>
-                  <tr>
-                    <th style={cell}>Πηγή</th>
-                    <th style={cell}>Συζητήσεις</th>
-                    <th style={cell}>Μηνύματα</th>
-                    <th style={cell}>Απορρίφθηκαν (χωρίς συναίνεση)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(state.footprint.sources).map(([source, counts]) => (
-                    <tr key={source}>
-                      <td style={cell}>{SOURCE_LABELS[source] ?? source}</td>
-                      <td style={cell}>{counts.kept ?? 0}</td>
-                      <td style={cell}>{counts.messages ?? 0}</td>
-                      <td style={cell}>{counts.rejected_no_consent ?? 0}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p>
-                Split: {state.footprint.split.train} μηνύματα για εκμάθηση,{" "}
-                {state.footprint.split.held_out} κρατημένα στην άκρη για αξιολόγηση.
-              </p>
-            </>
-          ) : (
-            <p>
-              {state.footprint.data_source === "own"
-                ? "Το .env σου ορίζει DATA_DIR, άρα εδώ φαίνονται τα δικά σου δεδομένα, και ο φάκελος δεν έχει ακόμα τίποτα: τρέξε πρώτα το ingest. Για το συνθετικό παράδειγμα, ξεκίνα με: docker compose --env-file .env.example up --build"
-                : "Δεν υπάρχουν ακόμα κανονικοποιημένα δεδομένα."}
-            </p>
-          )}
-          {state.footprint.available && <Persona />}
+          <div className="meta">
+            <span className={`tag ${state.footprint.data_source === "demo" ? "warn" : "accent"}`}>
+              {state.footprint.data_source === "demo" ? "Συνθετικό παράδειγμα" : "Δικά σου δεδομένα"}
+            </span>
+            {state.twin.available && (
+              <span>
+                AI αντίγραφο: {state.twin.subject.name}
+                {state.twin.snapshot ? ` · στιγμιότυπο ${state.twin.snapshot}` : ""}
+              </span>
+            )}
+          </div>
+          {step === "data" && <DataView footprint={state.footprint} />}
+          {step === "persona" && <Persona />}
+          {step === "twin" && <Twin info={state.twin} />}
         </>
       )}
-    </main>
+    </div>
   );
 }

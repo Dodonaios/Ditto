@@ -23,8 +23,10 @@ class LLMError(RuntimeError):
 class LLM(Protocol):
     name: str  # "provider:model", written into what the model produces
 
-    def structured[T: BaseModel](self, system: str, prompt: str, schema: type[T]) -> T:
-        """An answer that validates against `schema`."""
+    def structured[T: BaseModel](
+        self, system: str, prompt: str, schema: type[T], effort: str = "high"
+    ) -> T:
+        """An answer that validates against `schema`. Lower effort answers faster."""
         ...
 
     def text(self, system: str, prompt: str) -> str:

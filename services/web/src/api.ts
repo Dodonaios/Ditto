@@ -1,0 +1,113 @@
+// The shapes the twin API returns. The browser only talks to /api/*.
+
+export type DataSource = "own" | "demo";
+
+export type Footprint =
+  | { available: false; data_source: DataSource }
+  | {
+      available: true;
+      data_source: DataSource;
+      subject: string | null;
+      sources: Record<string, Record<string, number | string>>;
+      split: { defined: boolean; train: number; held_out: number };
+    };
+
+export type Excerpt = {
+  id: string;
+  source: string;
+  title: string | null;
+  author: string | null;
+  is_subject: boolean;
+  timestamp: string;
+  text: string;
+};
+
+export type PersonaItem = {
+  // Each section uses some of these; the rest stay undefined.
+  topic?: string;
+  statement?: string;
+  audience?: string;
+  summary?: string;
+  markers?: string[];
+  pattern?: string;
+  when?: string;
+  evidence: Excerpt[];
+};
+
+export type SectionKey = "knowledge" | "style" | "preferences" | "decision_patterns";
+
+export type PersonaResponse =
+  | { available: false }
+  | {
+      available: true;
+      subject: string;
+      generated_by: string;
+      messages_analyzed: number;
+      sections: Record<SectionKey, PersonaItem[]>;
+    };
+
+export type Person = { id: string; name: string };
+
+export type TwinInfo =
+  | { available: false }
+  | {
+      available: true;
+      subject: Person;
+      snapshot: string | null;
+      interlocutors: Person[];
+      memories: number;
+      search: "hybrid" | "words";
+      can_answer: boolean;
+      engine: string | null;
+    };
+
+export type Why = {
+  persona: { id: string; section: SectionKey; text: string }[];
+  memories: {
+    id: string;
+    used: boolean;
+    source: string;
+    title: string | null;
+    date: string;
+    lines: { author: string; is_subject: boolean; text: string }[];
+  }[];
+};
+
+export type ChatResponse =
+  | { available: true; engine: string; messages: string[]; why: Why }
+  | { available: false; reason: string; detail?: string };
+
+export type Turn = { role: "them" | "twin"; text: string };
+
+// How a turn of several messages is written as one text: the same marker as the dataset.
+export const MESSAGE_BREAK = "<|next|>";
+
+export const SOURCE_LABELS: Record<string, string> = {
+  whatsapp: "chat",
+  email: "email",
+  document: "έγγραφο",
+  note: "σημείωση",
+};
+
+export const SECTION_LABELS: Record<SectionKey, string> = {
+  knowledge: "Γνώση",
+  style: "Ύφος",
+  preferences: "Προτιμήσεις",
+  decision_patterns: "Μοτίβα αποφάσεων",
+};
+
+export async function getJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+export async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}

@@ -37,12 +37,31 @@ def check() -> int:
     return 0 if ok else 1
 
 
+def run_lora() -> int:
+    """Train the LoRA adapter on the dialog dataset. Needs a GPU; a person starts it."""
+    from . import lora
+
+    root = Path(os.environ.get("DITTO_DATA_ROOT", "/data"))
+    if not (root / "datasets" / lora.DIALOGS_FILE).is_file():
+        print("No dialog dataset: run the dataset build step first.")
+        return 1
+    try:
+        report = lora.train(root)
+    except ImportError:
+        print("The training libraries are not in this image: use the train-lora service.")
+        return 1
+    print(f"ditto-{SERVICE} {__version__} (schema {SCHEMA_VERSION})")
+    print("  lora: " + ", ".join(f"{name}={value}" for name, value in report.items()))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog=f"ditto-{SERVICE}", description=__doc__)
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("check", help="verify that the expected data folders are mounted")
-    parser.parse_args(argv)
-    return check()
+    sub.add_parser("lora", help="train the LoRA adapter (needs a GPU)")
+    args = parser.parse_args(argv)
+    return run_lora() if args.command == "lora" else check()
 
 
 if __name__ == "__main__":

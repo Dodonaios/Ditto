@@ -7,6 +7,8 @@ from .models import (
     Kind,
     Message,
     MessageType,
+    Participant,
+    Participants,
     message_id,
 )
 from .split import Split, load_split, save_split
@@ -20,6 +22,8 @@ __all__ = [
     "Kind",
     "Message",
     "MessageType",
+    "Participant",
+    "Participants",
     "Split",
     "__version__",
     "load_split",

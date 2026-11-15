@@ -1,133 +1,107 @@
 import { useEffect, useState } from "react";
 
-type Excerpt = {
-  id: string;
-  source: string;
-  title: string | null;
-  author: string | null;
-  is_subject: boolean;
-  timestamp: string;
-  text: string;
-};
-type Item = {
-  // Each section uses some of these; the rest stay undefined.
-  topic?: string;
-  statement?: string;
-  audience?: string;
-  summary?: string;
-  markers?: string[];
-  pattern?: string;
-  when?: string;
-  evidence: Excerpt[];
-};
-type PersonaResponse =
-  | { available: false }
-  | {
-      available: true;
-      subject: string;
-      generated_by: string;
-      messages_analyzed: number;
-      sections: Record<"knowledge" | "style" | "preferences" | "decision_patterns", Item[]>;
-    };
+import {
+  type Excerpt,
+  type PersonaItem,
+  type PersonaResponse,
+  SECTION_LABELS,
+  SOURCE_LABELS,
+  type SectionKey,
+  getJson,
+} from "./api";
 
-const SECTIONS = [
-  { key: "knowledge", title: "Γνώση", hint: "Τι ξέρει και τι ισχύει για τη ζωή του" },
-  { key: "style", title: "Ύφος", hint: "Πώς γράφει, ανά συνομιλητή" },
-  { key: "preferences", title: "Προτιμήσεις", hint: "Τι του αρέσει, τι αποφεύγει, τι θεωρεί σημαντικό" },
-  { key: "decision_patterns", title: "Μοτίβα αποφάσεων", hint: "Πώς αποφασίζει" },
-] as const;
-
-const SOURCE_LABELS: Record<string, string> = {
-  whatsapp: "chat",
-  email: "email",
-  document: "έγγραφο",
-  note: "σημείωση",
-};
+const SECTIONS: { key: SectionKey; hint: string }[] = [
+  { key: "knowledge", hint: "Τι ξέρει και τι ισχύει για τη ζωή του" },
+  { key: "style", hint: "Πώς γράφει, ανά συνομιλητή" },
+  { key: "preferences", hint: "Τι του αρέσει, τι αποφεύγει, τι θεωρεί σημαντικό" },
+  { key: "decision_patterns", hint: "Πώς αποφασίζει" },
+];
 
 function Evidence({ excerpts }: { excerpts: Excerpt[] }) {
   return (
-    <details style={{ margin: "4px 0 0" }}>
-      <summary style={{ cursor: "pointer", color: "#555", fontSize: 14 }}>
-        Από πού βγήκε ({excerpts.length})
-      </summary>
+    <details className="evidence">
+      <summary>Από πού βγήκε ({excerpts.length})</summary>
       {excerpts.map((excerpt) => (
-        <blockquote
-          key={excerpt.id}
-          style={{ margin: "6px 0", padding: "6px 10px", borderLeft: "3px solid #bbb", background: "#f6f6f6" }}
-        >
-          <div style={{ fontSize: 12, color: "#666" }}>
+        <div className="excerpt" key={excerpt.id}>
+          <div className="excerpt-meta">
             {SOURCE_LABELS[excerpt.source] ?? excerpt.source}
             {excerpt.title ? ` · ${excerpt.title}` : ""} · {excerpt.timestamp.slice(0, 10)} ·{" "}
             {excerpt.author ?? "—"}
           </div>
-          <div style={{ whiteSpace: "pre-wrap", fontSize: 14 }}>{excerpt.text}</div>
-        </blockquote>
+          <span className={`bubble ${excerpt.is_subject ? "subject" : "other"}`}>{excerpt.text}</span>
+        </div>
       ))}
     </details>
   );
 }
 
-function ItemView({ item }: { item: Item }) {
+function ItemCard({ item }: { item: PersonaItem }) {
   return (
-    <li style={{ margin: "0 0 14px" }}>
-      {item.topic && <span style={{ fontSize: 12, color: "#666" }}>{item.topic} · </span>}
-      {item.audience && <strong>{item.audience}: </strong>}
-      {item.pattern && <strong>{item.pattern} </strong>}
-      {item.statement ?? item.summary}
-      {item.when && <span style={{ color: "#444" }}>Πότε: {item.when}</span>}
+    <div className="card">
+      {item.topic && <span className="tag">{item.topic}</span>}
+      {item.audience && <span className="tag accent">{item.audience}</span>}
+      <p className="item-title" style={{ marginTop: item.topic || item.audience ? 8 : 0 }}>
+        {item.pattern ?? item.statement ?? item.summary}
+      </p>
+      {item.when && <p className="item-sub">Πότε: {item.when}</p>}
       {item.markers && item.markers.length > 0 && (
-        <ul style={{ margin: "4px 0 0", color: "#333", fontSize: 14 }}>
+        <ul className="markers">
           {item.markers.map((marker) => (
             <li key={marker}>{marker}</li>
           ))}
         </ul>
       )}
       <Evidence excerpts={item.evidence} />
-    </li>
+    </div>
   );
 }
 
-// The Persona Model, open for inspection: every claim shows the messages behind it.
+// Step 2: the Persona Model, open for inspection. Every claim shows the messages behind it.
 export function Persona() {
   const [persona, setPersona] = useState<PersonaResponse | null>(null);
+  const [section, setSection] = useState<SectionKey>("knowledge");
 
   useEffect(() => {
-    fetch("/api/persona")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+    getJson<PersonaResponse>("/api/persona")
       .then(setPersona)
       .catch(() => setPersona({ available: false }));
   }, []);
 
-  if (persona === null) return <p>Φόρτωση του Persona Model…</p>;
+  if (persona === null) return <p className="hint">Φόρτωση του Persona Model…</p>;
   if (!persona.available) {
     return (
       <>
         <h2>Persona Model</h2>
-        <p>Δεν υπάρχει ακόμα: τρέξε το βήμα analyze με κλειδί LLM.</p>
+        <p className="notice">Δεν υπάρχει ακόμα: τρέξε το βήμα analyze με κλειδί LLM.</p>
       </>
     );
   }
 
+  const current = SECTIONS.find((item) => item.key === section)!;
   return (
     <>
-      <h2>Persona Model: {persona.subject}</h2>
-      <p style={{ color: "#555", fontSize: 14 }}>
-        Από {persona.messages_analyzed} μηνύματα (μόνο το κομμάτι εκμάθησης), με {persona.generated_by}.
-        Κάθε γραμμή δείχνει τα μηνύματα που τη στηρίζουν.
+      <h2>Persona Model</h2>
+      <p className="hint">
+        Από {persona.messages_analyzed} μηνύματα, μόνο από το κομμάτι εκμάθησης. Κάθε κάρτα δείχνει τα
+        μηνύματα που τη στηρίζουν. Παραγωγή: {persona.generated_by}.
       </p>
-      {SECTIONS.map((section) => (
-        <section key={section.key}>
-          <h3 style={{ marginBottom: 2 }}>
-            {section.title} ({persona.sections[section.key].length})
-          </h3>
-          <p style={{ margin: "0 0 8px", color: "#666", fontSize: 14 }}>{section.hint}</p>
-          <ul style={{ paddingLeft: 20 }}>
-            {persona.sections[section.key].map((item, index) => (
-              <ItemView key={index} item={item} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <div className="tabs">
+        {SECTIONS.map((item) => (
+          <button
+            key={item.key}
+            className={`tab ${section === item.key ? "active" : ""}`}
+            onClick={() => setSection(item.key)}
+          >
+            {SECTION_LABELS[item.key]} ({persona.sections[item.key].length})
+          </button>
+        ))}
+      </div>
+      <p className="hint">{current.hint}</p>
+      <div className="cards">
+        {persona.sections[section].map((item, index) => (
+          <ItemCard key={`${section}-${index}`} item={item} />
+        ))}
+      </div>
     </>
   );
 }

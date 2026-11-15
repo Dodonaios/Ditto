@@ -9,6 +9,9 @@ description = "Ditto twin API"
 requires-python = ">=3.12"
 dependencies = [
     "ditto-schema",
+    "ditto-llm",
+    "numpy>=2,<3",
+    "fastembed>=0.5,<1",
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",
 ]

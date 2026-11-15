@@ -10,8 +10,14 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from ditto_schema import Conversation, Message, message_id
-from ditto_schema.io import CONVERSATIONS_FILE, MESSAGES_FILE, REPORT_FILE, write_jsonl
+from ditto_schema import Conversation, Message, Participant, Participants, message_id
+from ditto_schema.io import (
+    CONVERSATIONS_FILE,
+    MESSAGES_FILE,
+    PARTICIPANTS_FILE,
+    REPORT_FILE,
+    write_jsonl,
+)
 
 from .connectors import CONNECTORS, RawConversation
 from .people import People, load_people
@@ -110,6 +116,14 @@ def run(root: Path) -> dict:
     out = root / "normalized"
     write_jsonl(out / CONVERSATIONS_FILE, (conversation for conversation, _ in kept.values()))
     write_jsonl(out / MESSAGES_FILE, (m for _, messages in kept.values() for m in messages))
+    present = {p for conversation, _ in kept.values() for p in conversation.participants}
+    participants = Participants(
+        subject=Participant(id=people.subject.id, name=people.subject.name),
+        people=[Participant(id=p.id, name=p.name) for p in people.people if p.id in present],
+    )
+    (out / PARTICIPANTS_FILE).write_text(
+        participants.model_dump_json(indent=1) + "\n", encoding="utf-8"
+    )
     summary: dict = {source: dict(counts) for source, counts in report.items()}
     for source, error in errors.items():
         summary[source]["error"] = error

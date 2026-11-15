@@ -1,0 +1,477 @@
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-soft: #f1f1ee;
+  --border: #e2e1dc;
+  --text: #1c1c1a;
+  --text-soft: #5c5b57;
+  --text-faint: #8a8984;
+  --accent: #3f51c4;
+  --accent-soft: #e8ebfb;
+  --accent-text: #26327f;
+  --warn-soft: #fbf0d6;
+  --warn-text: #7a5207;
+  --radius: 10px;
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+/* --- Top bar: the three steps --------------------------------------------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.step {
+  border: 1px solid transparent;
+  background: none;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.step:hover {
+  background: var(--surface-soft);
+}
+
+.step.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.step-arrow {
+  color: var(--text-faint);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  border: 1px solid var(--border);
+}
+
+.tag.warn {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  border-color: transparent;
+}
+
+.tag.accent {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: transparent;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+h2 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+h3 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.hint {
+  color: var(--text-soft);
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+
+.notice {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+
+/* --- Step 1: data ---------------------------------------------------------- */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.stat-number {
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.stat-rejected {
+  font-size: 13px;
+  color: var(--warn-text);
+  margin-top: 6px;
+}
+
+/* --- Step 2: Persona Model -------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+}
+
+.tab {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--text-soft);
+  font-size: 14px;
+}
+
+.tab.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.item-title {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+
+.item-sub {
+  font-size: 13px;
+  color: var(--text-soft);
+  margin: 0 0 6px;
+}
+
+.markers {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+details.evidence > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.excerpt {
+  margin: 8px 0 0;
+}
+
+.excerpt-meta {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-bottom: 2px;
+}
+
+/* --- Bubbles: shared by the chat and by the evidence ------------------------ */
+
+.bubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bubble.subject {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.bubble.other {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+/* --- Step 3: the twin ------------------------------------------------------- */
+
+.twin {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .twin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 520px;
+  padding: 0;
+}
+
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.chat-who {
+  margin-right: auto;
+}
+
+.chat-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.chat-as {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.chat-as select {
+  border: none;
+  background: none;
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mode {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mode button {
+  border: none;
+  background: none;
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.mode button.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.messages {
+  flex: 1;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 560px;
+}
+
+.row {
+  display: flex;
+}
+
+.row.them {
+  justify-content: flex-end;
+}
+
+.row .bubble {
+  max-width: 78%;
+}
+
+.row.twin .bubble {
+  cursor: pointer;
+}
+
+.row.twin.selected .bubble {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.typing {
+  font-size: 12px;
+  color: var(--text-faint);
+  padding: 2px 4px;
+}
+
+.empty {
+  margin: auto;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 14px;
+  max-width: 320px;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.composer input {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 9px 14px;
+  background: var(--surface);
+}
+
+.composer input:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.send {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+.send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.why {
+  border-left: 3px solid var(--accent);
+  padding: 2px 0 2px 14px;
+}
+
+.why h3 {
+  margin-bottom: 10px;
+}
+
+.why-label {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 12px 0 6px;
+}
+
+.why-item {
+  font-size: 13px;
+  color: var(--text-soft);
+  line-height: 1.45;
+  margin: 0 0 8px;
+}
+
+.memory {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 8px 10px;
+  margin: 0 0 8px;
+}
+
+.memory.unused {
+  opacity: 0.55;
+}
+
+.memory-line {
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.memory-author {
+  color: var(--text-faint);
+}

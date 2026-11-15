@@ -6,8 +6,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY shared/schema /app/shared/schema
+COPY shared/llm /app/shared/llm
 COPY services/twin /app/services/twin
-RUN pip install --no-cache-dir /app/shared/schema /app/services/twin
+RUN pip install --no-cache-dir /app/shared/schema /app/shared/llm /app/services/twin
+
+# The embedding model of the memory is downloaded once, here, from Hugging Face.
+# After the build the twin needs no network and no key to search its memory.
+ENV FASTEMBED_CACHE_PATH=/opt/embeddings
+RUN python -c "from ditto_twin.memory import FastEmbedder; FastEmbedder().embed(['ok'])"     && chmod -R a+rX /opt/embeddings
 
 # The twin API is the only Python service that listens on the network: run it unprivileged.
 RUN useradd --create-home ditto
