@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
-import { createDitto } from "./dittoBlob";
+import { createDitto, faceDepth } from "./dittoBlob";
 import { FACE_TRIANGLES } from "./faceMesh";
 
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
@@ -21,19 +21,10 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-// How the twin appears: Ditto wobbles, flattens into the face and fades, and the face takes its place.
+// How the twin appears: Ditto wobbles, then transforms into the face (see dittoBlob.ts).
 type Phase = "ditto" | "transform" | "face";
-const WOBBLE_MS = 1100;
-const TRANSFORM_MS = 900;
-
-// Grows from nothing to full size with a small overshoot, as a shape settling into a new form.
-function settle(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const back = 1.6;
-  const u = t - 1;
-  return 1 + (back + 1) * u * u * u + back * u * u;
-}
+const WOBBLE_MS = 1300;
+const TRANSFORM_MS = 1500;
 
 // The person's face in 3D: their portrait laid on the 478 points found in it.
 // It blinks, moves a little, and opens its mouth while the twin's messages arrive.
@@ -111,8 +102,7 @@ export function Face({ speaking }: { speaking: boolean }) {
     geometry.setIndex([...FACE_TRIANGLES]);
     const texture = new THREE.TextureLoader().load(face.portrait);
     texture.colorSpace = THREE.SRGBColorSpace;
-    // Transparent only so it can fade in out of Ditto; fully opaque once it has.
-    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, transparent: true });
+    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometry, material);
 
     // The head turns around a point behind the face, as a real head does.
@@ -126,7 +116,7 @@ export function Face({ speaking }: { speaking: boolean }) {
     // Inside of the mouth: dark, just behind the lips, seen only when it opens.
     const [mx, my] = points[LOWER_INNER_LIP];
     const faceWidth = Math.abs(points[CHEEKS[0]][0] - points[CHEEKS[1]][0]);
-    const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1414, transparent: true });
+    const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1414 });
     const inside = new THREE.Mesh(new THREE.CircleGeometry(faceWidth * 0.32, 24), insideMaterial);
     inside.scale.set(1, 0.7, 1);
     inside.position.set((mx - 0.5) * 2, -(my - 0.5) * 2, base[LOWER_INNER_LIP * 3 + 2] - 0.06);
@@ -155,16 +145,28 @@ export function Face({ speaking }: { speaking: boolean }) {
     const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cardMaterial);
     card.position.z = Math.min(...outline) - 0.03;
     card.renderOrder = -1;
-    mesh.add(card);
+    // The card belongs to the head, not to the face, so it can appear while Ditto is changing.
+    card.position.add(mesh.position);
+    head.add(card);
     scene.add(head);
 
-    // Ditto, in front of where the face will be. It flattens into the face's outline.
-    const ditto = createDitto();
-    scene.add(ditto.group);
+    // Ditto, in the face's own coordinates, so that at the end of its change it lies exactly
+    // where the face is, with the face's shape and image.
     const outlineSize = new THREE.Vector3();
     geometry.boundingBox!.getSize(outlineSize);
+    const ditto = createDitto(
+      {
+        centre,
+        halfWidth: outlineSize.x / 2,
+        halfHeight: outlineSize.y / 2,
+        depthAt: faceDepth(base, FACE_TRIANGLES),
+        backZ: card.position.z - mesh.position.z + 0.01,
+      },
+      texture,
+    );
+    ditto.mesh.position.copy(mesh.position);
+    head.add(ditto.mesh);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    let shownMorph = -1;
 
     // How much each point follows the jaw: everything below the lips, less towards the cheeks.
     const lipY = points[LOWER_INNER_LIP][1];
@@ -207,22 +209,13 @@ export function Face({ speaking }: { speaking: boolean }) {
       }
       geometry.attributes.position.needsUpdate = true;
 
-      // The transformation: Ditto flattens into the face's outline and fades, while the face
-      // fades in where it was, with a small settle. Before it, Ditto wobbles.
+      // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
+      // and the live face (which blinks and speaks) takes over only once the change is complete.
       const begun = morphStart.current;
       const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
-      const flattened = smoothstep(0, 1, progress);
-      if (begun === null) ditto.wobble(t, still);
-      if (flattened !== shownMorph) {
-        ditto.morph(flattened, outlineSize.x / 2, outlineSize.y / 2);
-        shownMorph = flattened;
-      }
-      const shown = smoothstep(0.3, 1, progress);
-      material.opacity = shown;
-      cardMaterial.opacity = shown;
-      insideMaterial.opacity = shown;
-      head.visible = shown > 0;
-      head.scale.setScalar(0.92 + 0.08 * settle(progress));
+      ditto.update(still ? 0 : t, smoothstep(0, 1, progress), begun === null && !still ? 1 : 0);
+      mesh.visible = progress >= 1;
+      cardMaterial.opacity = smoothstep(0.45, 1, progress);
 
       head.rotation.y = 0.16 * Math.sin(t * 0.45);
       head.rotation.x = 0.05 * Math.sin(t * 0.7) + (speakingRef.current ? 0.02 * Math.sin(t * 5) : 0);
