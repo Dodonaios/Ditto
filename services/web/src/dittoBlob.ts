@@ -1,7 +1,7 @@
-// Ditto in 3D, for the face scene: the Pokémon the project is named after, as a fan homage
-// modelled here by hand (see Ditto.tsx). A soft, jelly-like body: a tall dome with the left arm
-// raised, a wavy top, a round hand on the right and a base that spreads; dot eyes and a long
-// thin mouth.
+// Ditto in 3D, for the face scene: the Pokémon the project is named after, as a fan homage.
+// Its shape is traced from the team's own 3D model (dittoShape.ts): the outline seen from the
+// front, a thick body with a fairly flat front, thinner arms, a flat base, dot eyes and an open
+// slit of a mouth.
 //
 // It does not fade into the face: it becomes it. Every point of its surface knows from the
 // start where it will land on the face, and its colour knows which pixel of the portrait it
@@ -10,6 +10,8 @@
 // (which blinks and speaks) takes its place without a visible change.
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+import { EYE_RADIUS, EYES, MOUTH, OUTLINE } from "./dittoShape";
 
 export type FaceFrame = {
   centre: THREE.Vector3; // the middle of the face, in the face mesh's own coordinates
@@ -26,43 +28,147 @@ export type DittoMorph = {
   dispose: () => void;
 };
 
-const gauss = (x: number, centre: number, width: number) => Math.exp(-(((x - centre) / width) ** 2));
-// A bump with a broad, rounded top, for the arms: a plain bell curve would end in a point.
-const lobe = (x: number, centre: number, width: number) => Math.exp(-(((x - centre) / width) ** 4));
-const smooth = (t: number) => {
-  const c = Math.min(1, Math.max(0, t));
-  return c * c * (3 - 2 * c);
-};
+const SAMPLES = 720;
+const DEPTH = 0.8; // front to back of the thickest part, in half-widths
+const PLATEAU = 0.55; // how far in (as a share of the deepest point) the front stops rising
+const FLOOR = -0.84; // the base it sits on, for the shadow
+const GRID = 220;
+const EXTENT = 1.15;
 
-// The outline seen from the front, as how far each direction reaches beyond a circle:
-// positive bumps push out, negative ones pull in.
-function outlineBumps(angle: number): number {
+// The traced outline as a smooth closed curve (Catmull-Rom through the points).
+function smoothOutline(): [number, number][] {
+  const n = OUTLINE.length;
+  const curve: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map((k) => OUTLINE[(i + k + n) % n]);
+    for (let step = 0; step < 6; step++) {
+      const t = step / 6;
+      const [t2, t3] = [t * t, t * t * t];
+      const at = (c: 0 | 1) =>
+        0.5 *
+        (2 * p1[c] +
+          (-p0[c] + p2[c]) * t +
+          (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 +
+          (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3);
+      curve.push([at(0), at(1)]);
+    }
+  }
+  return curve;
+}
+
+const CURVE = smoothOutline();
+
+// A point from which every part of the outline is in plain sight: going round the outline, the
+// direction from it only ever turns one way. The raised arm leans out, so the middle of the body
+// is not such a point; seen from it, a strip of the arm would come out paper thin.
+function viewpoint(): [number, number] {
+  let best: [number, number] = [0, 0];
+  let bestDistance = Infinity;
+  for (let gx = -0.6; gx <= 0.6001; gx += 0.04) {
+    for (let gy = -0.5; gy <= 0.5001; gy += 0.04) {
+      let sign = 0;
+      let seen = true;
+      for (let i = 0; i < CURVE.length && seen; i++) {
+        const [ax, ay] = CURVE[i];
+        const [bx, by] = CURVE[(i + 1) % CURVE.length];
+        const turn = (ax - gx) * (by - gy) - (ay - gy) * (bx - gx);
+        if (Math.abs(turn) < 1e-9) continue;
+        if (sign === 0) sign = Math.sign(turn);
+        else if (Math.sign(turn) !== sign) seen = false;
+      }
+      const distance = gx * gx + gy * gy;
+      if (seen && distance < bestDistance) [best, bestDistance] = [[gx, gy], distance];
+    }
+  }
+  return best;
+}
+
+const [CX, CY] = viewpoint();
+
+// How far the outline reaches in every direction from that point: where the sphere's sides go.
+function outlineRadius(): Float32Array {
+  const radius = new Float32Array(SAMPLES);
+  for (const [x, y] of CURVE) {
+    const bin = Math.floor(((Math.atan2(y - CY, x - CX) + Math.PI) / (2 * Math.PI)) * SAMPLES) % SAMPLES;
+    radius[bin] = Math.max(radius[bin], Math.hypot(x - CX, y - CY));
+  }
+  for (let i = 0; i < SAMPLES; i++) {
+    if (radius[i] > 0) continue;
+    let [before, after] = [1, 1];
+    while (radius[(i - before + SAMPLES) % SAMPLES] === 0) before++;
+    while (radius[(i + after) % SAMPLES] === 0) after++;
+    const a = radius[(i - before + SAMPLES) % SAMPLES];
+    const b = radius[(i + after) % SAMPLES];
+    radius[i] = a + ((b - a) * before) / (before + after);
+  }
+  return radius;
+}
+
+const RADIUS = outlineRadius();
+
+function radiusAt(angle: number): number {
+  const t = ((angle + Math.PI) / (2 * Math.PI)) * SAMPLES;
+  const i = Math.floor(t) % SAMPLES;
+  const f = t - Math.floor(t);
+  return RADIUS[i] * (1 - f) + RADIUS[(i + 1) % SAMPLES] * f;
+}
+
+// For every point of a grid over the front view: how far inside the outline it is (0 outside).
+// The body's thickness follows this distance, so the edge is rounded everywhere, thin parts
+// (the arms) come out thin, and corners of the outline soften as they go inwards.
+function insideDistance(): { field: Float32Array; deepest: number } {
+  const field = new Float32Array(GRID * GRID);
+  let deepest = 0;
+  for (let row = 0; row < GRID; row++) {
+    const y = -EXTENT + ((row + 0.5) / GRID) * 2 * EXTENT;
+    for (let col = 0; col < GRID; col++) {
+      const x = -EXTENT + ((col + 0.5) / GRID) * 2 * EXTENT;
+      let inside = false;
+      let nearest = Infinity;
+      for (let i = 0, j = CURVE.length - 1; i < CURVE.length; j = i++) {
+        const [xi, yi] = CURVE[i];
+        const [xj, yj] = CURVE[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        const [dx, dy] = [xj - xi, yj - yi];
+        const t = Math.max(0, Math.min(1, ((x - xi) * dx + (y - yi) * dy) / (dx * dx + dy * dy)));
+        nearest = Math.min(nearest, (x - xi - t * dx) ** 2 + (y - yi - t * dy) ** 2);
+      }
+      const distance = inside ? Math.sqrt(nearest) : 0;
+      field[row * GRID + col] = distance;
+      deepest = Math.max(deepest, distance);
+    }
+  }
+  return { field, deepest };
+}
+
+// Worked out the first time Ditto is built (a fraction of a second), not when the page loads.
+let distances: { field: Float32Array; deepest: number } | null = null;
+
+function insideAt(x: number, y: number): number {
+  distances ??= insideDistance();
+  const INSIDE = distances.field;
+  const fx = Math.max(0, Math.min(GRID - 1.001, ((x + EXTENT) / (2 * EXTENT)) * GRID - 0.5));
+  const fy = Math.max(0, Math.min(GRID - 1.001, ((y + EXTENT) / (2 * EXTENT)) * GRID - 0.5));
+  const [c, r] = [Math.floor(fx), Math.floor(fy)];
+  const [u, v] = [fx - c, fy - r];
+  const at = (cc: number, rr: number) => INSIDE[rr * GRID + cc];
   return (
-    0.46 * lobe(angle, 2.3, 0.25) + // the left arm, raised
-    -0.1 * gauss(angle, 1.92, 0.12) + // the dip between the arm and the head
-    0.14 * gauss(angle, 1.48, 0.26) + // the top
-    -0.04 * gauss(angle, 1.18, 0.1) + // a small dip
-    0.12 * gauss(angle, 0.96, 0.2) + // the top, right
-    -0.05 * gauss(angle, 0.58, 0.14) + // the shoulder
-    0.2 * lobe(angle, 0.12, 0.22) + // the right hand
-    -0.06 * gauss(angle, 2.95, 0.22) // the waist under the arm
+    (at(c, r) * (1 - u) + at(c + 1, r) * u) * (1 - v) + (at(c, r + 1) * (1 - u) + at(c + 1, r + 1) * u) * v
   );
 }
 
-// A direction of the unit sphere to Ditto's body, about 2 wide. The bumps act on the outline and
-// vanish towards the front and the back, so the front stays a smooth face for the eyes.
+// A direction of the unit sphere to Ditto's body. Its sides go out to the outline; its front
+// and back rise with the distance from the outline, round at the edge and fairly flat in the
+// middle, as the model is. The back is a little shallower than the front.
 function body(x: number, y: number, z: number): [number, number, number] {
-  const outline = Math.sqrt(x * x + y * y);
-  const bumps = outlineBumps(Math.atan2(y, x));
-  const reach = 1 + outline ** 3 * bumps;
-  const raw = y * 1.02 * reach;
-  // The base spreads and sits flat, both along smooth curves so no crease shows.
-  const spread = 1 + 0.3 * smooth((-0.05 - raw) / 0.85);
-  const soft = 0.13;
-  const py = -0.8 + soft * Math.log(1 + Math.exp((raw + 0.8) / soft));
-  // Arms are thinner than the body.
-  const depth = 0.74 / (1 + 0.45 * Math.max(0, bumps) * outline ** 3);
-  return [x * reach * spread, py, z * depth * spread];
+  const side = Math.min(1, Math.hypot(x, y));
+  const angle = Math.atan2(y, x);
+  const out = radiusAt(angle) * Math.pow(side, 0.85) * 0.995;
+  const [px, py] = [CX + Math.cos(angle) * out, CY + Math.sin(angle) * out];
+  const inside = insideAt(px, py);
+  const rise = Math.min(1, inside / (distances!.deepest * PLATEAU));
+  const height = DEPTH * Math.sqrt(rise * (2 - rise));
+  return [px, py, z >= 0 ? height : -0.85 * height];
 }
 
 const VERTEX = /* glsl */ `
@@ -71,6 +177,7 @@ const VERTEX = /* glsl */ `
   attribute vec3 restNormal;
   attribute vec3 targetNormal;
   attribute vec3 dir;
+  attribute vec2 front;
   uniform float uMorph;
   uniform float uTime;
   uniform float uWobble;
@@ -78,9 +185,11 @@ const VERTEX = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vDir;
+  varying vec2 vFront;
   varying vec2 vUv;
 
   void main() {
+    vFront = front;
     vec3 n = normalize(mix(restNormal, targetNormal, uMorph));
     vec3 offset = mix(rest, target, uMorph) - uCentre;
     // Waiting: squash and stretch, and the raised arm sways a little later than the body.
@@ -103,53 +212,75 @@ const VERTEX = /* glsl */ `
 
 const FRAGMENT = /* glsl */ `
   uniform sampler2D map;
-  uniform vec3 uTop;
-  uniform vec3 uBottom;
-  uniform vec3 uDeep;
+  uniform vec3 uLight;
+  uniform vec3 uBase;
+  uniform vec3 uShade;
   uniform vec3 uInk;
+  uniform vec3 uMouthDeep;
+  uniform vec3 uMouthWarm;
+  uniform vec2 uEyes[2];
+  uniform float uEyeRadius;
+  uniform vec2 uMouthLeft;
+  uniform vec2 uMouthRight;
+  uniform float uMouthTop[9];
+  uniform float uMouthBottom[9];
   uniform float uMix;
   uniform float uFeatures;
   varying vec3 vNormal;
   varying vec3 vView;
   varying vec3 vDir;
+  varying vec2 vFront;
   varying vec2 vUv;
 
-  float segment(vec2 p, vec2 a, vec2 b) {
-    vec2 pa = p - a;
-    vec2 ba = b - a;
-    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+  // 1 inside a shape whose edge is at distance 0, with an edge one pixel soft.
+  float inside(float distance) {
+    float w = max(fwidth(distance), 1e-4);
+    return 1.0 - smoothstep(-w, w, distance);
   }
 
-  // 1 inside a shape whose edge is at distance 0, with an edge one pixel soft.
-  float ink(float distance) {
-    float w = fwidth(distance);
-    return 1.0 - smoothstep(-w, w, distance);
+  float edge(float values[9], float k) {
+    int i = int(floor(k));
+    return mix(values[i], values[min(i + 1, 8)], k - float(i));
   }
 
   void main() {
     vec3 n = normalize(vNormal);
     vec3 v = normalize(vView);
-    vec3 l = normalize(vec3(-0.5, 0.75, 0.55));
-    // Jelly: light wraps around the body, so the shadow side stays soft and coloured.
-    float wrap = clamp((dot(n, l) + 0.45) / 1.45, 0.0, 1.0);
-    vec3 body = mix(uBottom, uTop, smoothstep(-0.7, 0.85, n.y));
-    vec3 colour = mix(uDeep, body, 0.35 + 0.65 * wrap);
-    // Darker where it rests on the ground.
-    colour *= mix(0.8, 1.0, smoothstep(-1.0, -0.2, vDir.y));
-    // A bright rim, as light passes through the thin edges, and a soft glossy spot.
-    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.4);
-    colour += uTop * rim * 0.5;
-    float gloss = pow(max(dot(n, normalize(l + v)), 0.0), 36.0);
-    colour += vec3(1.0) * gloss * 0.35;
-    // Upright oval eyes far apart and a long thin mouth with a slight curve, on the front.
-    if (vDir.z > 0.15) {
-      vec2 q = vDir.xy;
-      float left = length((q - vec2(-0.2, 0.36)) * vec2(1.0, 0.72)) - 0.026;
-      float right = length((q - vec2(0.23, 0.34)) * vec2(1.0, 0.72)) - 0.026;
-      float sag = 0.025 * (1.0 - pow((q.x - 0.015) / 0.39, 2.0));
-      float mouth = segment(q + vec2(0.0, sag), vec2(-0.37, 0.15), vec2(0.4, 0.13)) - 0.0075;
-      float mark = max(ink(min(left, right)), ink(mouth));
-      colour = mix(colour, uInk, mark * uFeatures);
+    vec3 l = normalize(vec3(-0.45, 0.7, 0.6));
+    // Soft lilac, lit from the upper left; the light wraps a little, as on a soft body.
+    float wrap = clamp((dot(n, l) + 0.3) / 1.3, 0.0, 1.0);
+    vec3 colour = mix(uShade, mix(uBase, uLight, smoothstep(0.55, 1.0, wrap)), smoothstep(0.0, 0.75, wrap));
+    colour *= mix(0.85, 1.0, smoothstep(-1.0, -0.3, vDir.y));
+    colour += uLight * pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.18;
+    colour += vec3(pow(max(dot(n, normalize(l + v)), 0.0), 18.0) * 0.06);
+
+    if (vDir.z > 0.1) {
+      // Dot eyes.
+      float eyes = min(length(vFront - uEyes[0]), length(vFront - uEyes[1])) - uEyeRadius;
+      // The mouth: an open slit between a top and a bottom edge measured on the model, closing
+      // at both ends; red inside, deeper at the top, with a dark rim.
+      vec2 across = uMouthRight - uMouthLeft;
+      float span = length(across);
+      vec2 along = across / span;
+      vec2 local = vFront - uMouthLeft;
+      float u = dot(local, along) / span;
+      float h = dot(local, vec2(-along.y, along.x));
+      float k = clamp((u - 0.05) / 0.9, 0.0, 1.0) * 8.0;
+      float taper = smoothstep(0.0, 0.07, u) * (1.0 - smoothstep(0.93, 1.0, u));
+      float top = edge(uMouthTop, k);
+      float bottom = edge(uMouthBottom, k);
+      float middle = 0.5 * (top + bottom);
+      float opening = 0.62 * (top - bottom) * taper;
+      // Beyond its ends the slit is closed; the distance keeps growing smoothly past them.
+      float slit = max(abs(h - middle) - opening, max(-u, u - 1.0) * span);
+      float rim = 0.009;
+      float depth = clamp((h - bottom * taper) / max(top - bottom, 1e-3), 0.0, 1.0);
+      vec3 mouth = mix(uMouthWarm, uMouthDeep, depth);
+      vec3 features = colour;
+      features = mix(features, uInk, inside(slit));
+      features = mix(features, mouth, inside(slit + rim));
+      features = mix(features, uInk, inside(eyes));
+      colour = mix(colour, features, uFeatures);
     }
     gl_FragColor = vec4(mix(colour, texture2D(map, vUv).rgb, uMix), 1.0);
     #include <colorspace_fragment>
@@ -174,24 +305,26 @@ function contactShadow(width: number, height: number) {
 
 export function createDitto(frame: FaceFrame, portrait: THREE.Texture): DittoMorph {
   // A finely divided sphere with no seam, so the outline is smooth and the normals have no crease.
-  let geometry: THREE.BufferGeometry = new THREE.SphereGeometry(1, 160, 110);
+  let geometry: THREE.BufferGeometry = new THREE.SphereGeometry(1, 180, 120);
   geometry.deleteAttribute("uv");
   geometry.deleteAttribute("normal");
   geometry = mergeVertices(geometry);
   const sphere = geometry.attributes.position as THREE.BufferAttribute;
   const count = sphere.count;
 
-  const scale = frame.halfWidth * 1.02;
+  const scale = frame.halfWidth * 1.14;
   const lift = 0.04;
   const rest = new Float32Array(count * 3);
   const target = new Float32Array(count * 3);
   const dir = new Float32Array(count * 3);
   const uv = new Float32Array(count * 2);
+  const front = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     const [x, y, z] = [sphere.getX(i), sphere.getY(i), sphere.getZ(i)];
     dir.set([x, y, z], i * 3);
     // Ditto: in front of the face, about its width.
     const [bx, by, bz] = body(x, y, z);
+    front.set([bx, by], i * 2);
     rest.set([frame.centre.x + bx * scale, frame.centre.y + by * scale + lift, bz * scale + 0.25], i * 3);
     // The face: the front of the sphere spreads over the face's outline and takes its depth;
     // the back lies flat just in front of the portrait card.
@@ -217,13 +350,23 @@ export function createDitto(frame: FaceFrame, portrait: THREE.Texture): DittoMor
   geometry.setAttribute("targetNormal", new THREE.BufferAttribute(targetNormal, 3));
   geometry.setAttribute("dir", new THREE.BufferAttribute(dir, 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geometry.setAttribute("front", new THREE.BufferAttribute(front, 2));
 
   const uniforms = {
     map: { value: portrait },
-    uTop: { value: new THREE.Color("#ecd6f7") },
-    uBottom: { value: new THREE.Color("#a873c9") },
-    uDeep: { value: new THREE.Color("#5e3383") },
-    uInk: { value: new THREE.Color("#140c18") },
+    // The model's soft lilac, and its red mouth.
+    uLight: { value: new THREE.Color("#e2d6f3") },
+    uBase: { value: new THREE.Color("#c8b3e6") },
+    uShade: { value: new THREE.Color("#9a82c4") },
+    uInk: { value: new THREE.Color("#1d1424") },
+    uMouthDeep: { value: new THREE.Color("#9e2632") },
+    uMouthWarm: { value: new THREE.Color("#ec6b63") },
+    uEyes: { value: EYES.map(([x, y]) => new THREE.Vector2(x, y)) },
+    uEyeRadius: { value: EYE_RADIUS },
+    uMouthLeft: { value: new THREE.Vector2(...MOUTH.left) },
+    uMouthRight: { value: new THREE.Vector2(...MOUTH.right) },
+    uMouthTop: { value: [...MOUTH.top] },
+    uMouthBottom: { value: [...MOUTH.bottom] },
     uCentre: { value: frame.centre.clone() },
     uMorph: { value: 0 },
     uMix: { value: 0 },
@@ -237,7 +380,7 @@ export function createDitto(frame: FaceFrame, portrait: THREE.Texture): DittoMor
   mesh.frustumCulled = false;
 
   const shadow = contactShadow(scale * 3.0, scale * 0.6);
-  shadow.plane.position.set(frame.centre.x, frame.centre.y - 0.8 * scale + lift, 0.25 - 0.85 * scale);
+  shadow.plane.position.set(frame.centre.x, frame.centre.y + FLOOR * scale + lift, 0.25 - DEPTH * scale);
   shadow.plane.renderOrder = -1;
 
   const group = new THREE.Group();

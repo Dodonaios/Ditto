@@ -1,18 +1,46 @@
 // Ditto, the Pokémon that copies whatever it sees: where the project's name came from.
-// A fan homage, drawn here by hand; not affiliated with Nintendo, Creatures, GAME FREAK
-// or The Pokémon Company. The 3D one that turns into the twin is in dittoBlob.ts; this is the
-// small flat one (typing, end of step 0), with the same outline and the same light.
+// A fan homage; not affiliated with Nintendo, Creatures, GAME FREAK or The Pokémon Company.
+// The 3D one that turns into the twin is in dittoBlob.ts; this is the small flat one (typing,
+// end of step 0), drawn from the same traced shape (dittoShape.ts) and lit the same way.
 
 import { useId } from "react";
 
+import { EYE_RADIUS, EYES, MOUTH, OUTLINE } from "./dittoShape";
+
 export type DittoMood = "idle" | "wobble" | "transform";
 
-// Clockwise from the left of the base: the left foot, the waist, the raised arm, the wavy top,
-// the shoulder, the right hand, the right foot, and back along the flat base.
-const OUTLINE =
-  "M14 92 C6 92 5 82 13 78 C15 70 17 62 20 56 C14 48 10 30 16 16 C20 6 32 4 34 14 " +
-  "C35 20 36 26 40 28 C46 18 60 14 68 22 C72 18 82 16 88 24 C93 30 94 38 96 42 " +
-  "C104 40 112 48 108 58 C106 64 102 68 102 72 C108 80 110 90 100 93 C80 97 40 97 14 92 Z";
+// Shape units (half-widths, y up) to the picture's 120 x 104 box.
+const at = ([x, y]: readonly [number, number]) => [60 + x * 52, 54 - y * 52] as const;
+const pair = ([x, y]: readonly [number, number]) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+
+// The traced points joined by a smooth closed curve (Catmull-Rom, written as Bézier segments).
+function smoothPath(points: readonly (readonly [number, number])[]): string {
+  const p = points.map(at);
+  const n = p.length;
+  let path = `M${pair(p[0])}`;
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [p[(i - 1 + n) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]];
+    const first = [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6] as const;
+    const second = [c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6] as const;
+    path += ` C${pair(first)} ${pair(second)} ${pair(c)}`;
+  }
+  return `${path} Z`;
+}
+
+const BODY = smoothPath(OUTLINE);
+
+// The mouth's slit: along its top edge and back along its bottom edge.
+const MOUTH_PATH = (() => {
+  const [lx, ly] = MOUTH.left;
+  const [rx, ry] = MOUTH.right;
+  const span = Math.hypot(rx - lx, ry - ly);
+  const [ax, ay] = [(rx - lx) / span, (ry - ly) / span];
+  const point = (u: number, offset: number) => at([lx + ax * span * u - ay * offset, ly + ay * span * u + ax * offset]);
+  const marks = MOUTH.top.map((_, k) => 0.05 + (0.9 * k) / 8);
+  const top = marks.map((u, k) => point(u, MOUTH.top[k]));
+  const bottom = marks.map((u, k) => point(u, MOUTH.bottom[k])).reverse();
+  return `M${pair(at(MOUTH.left))} ${[...top, at(MOUTH.right), ...bottom].map((q) => `L${pair(q)}`).join(" ")} Z`;
+})();
 
 export function Ditto({ size = 120, mood = "idle" }: { size?: number; mood?: DittoMood }) {
   const id = useId().replace(/:/g, "");
@@ -26,26 +54,23 @@ export function Ditto({ size = 120, mood = "idle" }: { size?: number; mood?: Dit
       aria-label="Ditto"
     >
       <defs>
-        <radialGradient id={`${id}-body`} cx="38%" cy="28%" r="80%">
-          <stop offset="0%" stopColor="#f1e0f8" />
-          <stop offset="45%" stopColor="#c9a3de" />
-          <stop offset="100%" stopColor="#6e3f93" />
-        </radialGradient>
-        <radialGradient id={`${id}-gloss`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        <radialGradient id={`${id}-body`} cx="34%" cy="30%" r="85%">
+          <stop offset="0%" stopColor="#e6dbf5" />
+          <stop offset="55%" stopColor="#c8b3e6" />
+          <stop offset="100%" stopColor="#8f77bd" />
         </radialGradient>
         <radialGradient id={`${id}-shadow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0c0814" stopOpacity="0.6" />
+          <stop offset="0%" stopColor="#0c0814" stopOpacity="0.55" />
           <stop offset="100%" stopColor="#0c0814" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <ellipse cx="58" cy="96" rx="50" ry="6" fill={`url(#${id}-shadow)`} />
-      <path d={OUTLINE} fill={`url(#${id}-body)`} stroke="#a27cbc" strokeWidth="0.8" />
-      <ellipse cx="44" cy="30" rx="16" ry="8" fill={`url(#${id}-gloss)`} transform="rotate(-18 44 30)" />
-      <ellipse cx="50" cy="44" rx="2.1" ry="2.9" fill="#140c18" />
-      <ellipse cx="74" cy="43" rx="2.1" ry="2.9" fill="#140c18" />
-      <path d="M42 54 Q61 57.5 82 52" stroke="#140c18" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <ellipse cx="60" cy="98" rx="50" ry="5" fill={`url(#${id}-shadow)`} />
+      <path d={BODY} fill={`url(#${id}-body)`} />
+      <path d={MOUTH_PATH} fill="#e45f5c" stroke="#1d1424" strokeWidth="1.1" strokeLinejoin="round" />
+      {EYES.map((eye) => {
+        const [x, y] = at(eye);
+        return <circle key={x} cx={x} cy={y} r={Math.max(1.6, EYE_RADIUS * 52 * 1.3)} fill="#1d1424" />;
+      })}
     </svg>
   );
 }
