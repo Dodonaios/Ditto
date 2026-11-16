@@ -4,3 +4,5 @@ transformers>=4.46
 peft>=0.13
 bitsandbytes>=0.44
 accelerate>=1.0
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

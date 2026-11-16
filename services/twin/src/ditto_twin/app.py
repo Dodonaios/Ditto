@@ -14,7 +14,7 @@ from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations,
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
-from . import __version__
+from . import __version__, lora_engine
 from .engine import ChatRequest, StateCache, answer
 from .memory import load_embedder
 
@@ -149,6 +149,7 @@ def twin() -> dict:
         "search": "hybrid" if state.index.embedder else "words",
         "can_answer": llm is not None,
         "engine": llm.name if llm else None,
+        "lora": lora_engine.NAME if lora_engine.endpoint() else None,
     }
 
 
@@ -158,12 +159,34 @@ def chat(request: ChatRequest) -> dict:
     state = _states.get(data_root())
     if state is None:
         return {"available": False, "reason": "no_persona"}
+    if not request.message.strip():
+        return {"available": False, "reason": "empty_message"}
+    if request.engine == "lora":
+        if lora_engine.endpoint() is None:
+            return {"available": False, "reason": "no_model_server"}
+        try:
+            return lora_engine.answer(state, request)
+        except lora_engine.LoraError as error:
+            return {"available": False, "reason": "model_server_error", "detail": str(error)}
     llm = _llm()
     if llm is None:
         return {"available": False, "reason": "no_llm_key"}
-    if not request.message.strip():
-        return {"available": False, "reason": "empty_message"}
     try:
         return answer(state, llm, request)
     except ditto_llm.LLMError as error:
         return {"available": False, "reason": "llm_error", "detail": str(error)}
+
+
+@app.get("/eval")
+def evaluation() -> dict:
+    """The last replay test: numbers per engine, and the cases side by side.
+
+    The report of the synthetic persona ships with the repo, so a clean clone can show it.
+    """
+    report = data_root() / "eval" / "replay_report.json"
+    if not report.is_file() and not os.environ.get("DITTO_DATA_SOURCE"):
+        report = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
+        report = report / "replay_report.json"
+    if not report.is_file():
+        return {"available": False}
+    return {"available": True, **json.loads(report.read_text(encoding="utf-8"))}
