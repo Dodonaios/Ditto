@@ -16,6 +16,18 @@ PROVIDERS = ("openai", "anthropic")
 DEFAULT_MODELS = {"openai": "gpt-6-luna", "anthropic": "claude-opus-5-5"}
 DEFAULT_PROVIDER = "anthropic"
 
+# US dollars per million tokens (input, output), for the cost shown before a paid step.
+# Only models whose price we have checked; for others the cost is shown as unknown.
+PRICES_PER_MILLION: dict[str, tuple[float, float]] = {"gpt-6-luna": (0.10, 0.50)}
+
+
+def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
+    """The price of that many tokens on `model` ("gpt-6-luna" or "openai:gpt-6-luna")."""
+    price = PRICES_PER_MILLION.get(model.split(":", 1)[-1])
+    if price is None:
+        return None
+    return (input_tokens * price[0] + output_tokens * price[1]) / 1_000_000
+
 
 class LLMError(RuntimeError):
     """The model did not give a usable answer. The message never quotes the prompt."""
