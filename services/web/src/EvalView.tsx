@@ -49,10 +49,26 @@ function Bubbles({ messages, subject }: { messages: string[]; subject: boolean }
     <>
       {messages.map((message, index) => (
         <div key={index} style={{ marginBottom: 3 }}>
-          <span className={`bubble ${subject ? "subject" : "other"}`}>{message}</span>
+          <span className={`bubble ${subject ? "subject" : "copy"}`}>{message}</span>
         </div>
       ))}
     </>
+  );
+}
+
+const SHORT_NAMES: Record<string, string> = { twin: "Twin", baseline: "Baseline", lora: "LoRA" };
+
+// One engine's score on one measure, as a bar out of 100%.
+function Bar({ engine, value, label }: { engine: string; value: number | undefined; label: string }) {
+  const width = value === undefined ? 0 : Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <div className="bar-row">
+      <span>{SHORT_NAMES[engine] ?? engine}</span>
+      <div className="bar-track">
+        <div className={`bar-fill ${engine}`} style={{ width: `${width}%` }} />
+      </div>
+      <span className="bar-value">{label}</span>
+    </div>
   );
 }
 
@@ -70,7 +86,7 @@ export function EvalView() {
   if (!report.available) {
     return (
       <>
-        <h2>Αξιολόγηση</h2>
+        <h2>Πόσο πιστό είναι το αντίγραφο</h2>
         <p className="notice">
           Δεν έχει τρέξει ακόμα το replay test. Θέλει κλειδί LLM: docker compose run --rm eval replay
         </p>
@@ -82,41 +98,51 @@ export function EvalView() {
   const measures = Object.keys(report.engines[engines[0]]?.measures ?? {});
   return (
     <>
-      <h2>Αξιολόγηση: replay</h2>
+      <h2>Πόσο πιστό είναι το αντίγραφο</h2>
       <p className="hint">
         {report.cases} απαντήσεις του {report.subject} που κρατήθηκαν στην άκρη και δεν τις είδε ποτέ ούτε η
         ανάλυση ούτε η μνήμη. Κάθε μηχανή παίρνει τη συζήτηση μέχρι εκείνο το σημείο και απαντά. Το baseline
         είναι το ίδιο LLM που ξέρει μόνο το όνομα: η διαφορά του από το twin είναι ό,τι έμαθε από το footprint.
       </p>
 
-      <div className="card" style={{ marginBottom: 14, overflowX: "auto" }}>
+      <div className="card" style={{ marginBottom: 16 }}>
         <h3>Πόσο μοιάζει η απάντηση με την πραγματική</h3>
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Μηχανή</th>
-              {measures.map((name) => (
-                <th key={name}>{MEASURE_LABELS[name] ?? name}</th>
+        <div className="bars">
+          {measures.map((measure) => (
+            <div key={measure}>
+              <div className="bar-group-name">{MEASURE_LABELS[measure] ?? measure}</div>
+              {engines.map((name) => (
+                <Bar
+                  key={name}
+                  engine={name}
+                  value={report.engines[name].measures[measure]}
+                  label={percent(report.engines[name].measures[measure])}
+                />
               ))}
-              {report.judge && <th>Νόημα (1–5)</th>}
-              {report.judge && <th>Ύφος (1–5)</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {engines.map((name) => (
-              <tr key={name}>
-                <td>{ENGINE_LABELS[name] ?? name}</td>
-                {measures.map((measure) => (
-                  <td key={measure}>{percent(report.engines[name].measures[measure])}</td>
-                ))}
-                {report.judge && <td>{report.judge.engines[name]?.meaning ?? "—"}</td>}
-                {report.judge && <td>{report.judge.engines[name]?.style ?? "—"}</td>}
-              </tr>
+            </div>
+          ))}
+          {report.judge &&
+            (["meaning", "style"] as const).map((aspect) => (
+              <div key={aspect}>
+                <div className="bar-group-name">
+                  {aspect === "meaning" ? "Νόημα, κατά τον τυφλό κριτή (1–5)" : "Ύφος, κατά τον τυφλό κριτή (1–5)"}
+                </div>
+                {engines.map((name) => {
+                  const score = report.judge!.engines[name]?.[aspect] ?? null;
+                  return (
+                    <Bar
+                      key={name}
+                      engine={name}
+                      value={score === null ? undefined : score / 5}
+                      label={score === null ? "—" : score.toFixed(1)}
+                    />
+                  );
+                })}
+              </div>
             ))}
-          </tbody>
-        </table>
+        </div>
         {report.judge ? (
-          <p className="hint" style={{ margin: "10px 0 0" }}>
+          <p className="hint" style={{ margin: "14px 0 0" }}>
             Τυφλός κριτής ({report.judge.by}): βλέπει την πραγματική απάντηση και δύο υποψήφιες, χωρίς να
             ξέρει ποια μηχανή έγραψε ποια.{" "}
             {Object.entries(report.judge.pairs).map(([pair, tally]) => (
@@ -131,13 +157,13 @@ export function EvalView() {
             ))}
           </p>
         ) : (
-          <p className="hint" style={{ margin: "10px 0 0" }}>
+          <p className="hint" style={{ margin: "14px 0 0" }}>
             Οι μετρήσεις αυτές κοιτούν μόνο τη μορφή. Ο κριτής για το νόημα δεν έτρεξε.
           </p>
         )}
       </div>
 
-      <h3>Παραδείγματα</h3>
+      <h3>Δίπλα-δίπλα: η πραγματική απάντηση και τα αντίγραφα</h3>
       <div className="cards">
         {report.rows.slice(0, 12).map((row) => (
           <div className="card" key={row.id}>

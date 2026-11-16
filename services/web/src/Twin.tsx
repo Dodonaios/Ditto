@@ -11,6 +11,7 @@ import {
   type WriteResponse,
   postJson,
 } from "./api";
+import { Ditto } from "./Ditto";
 import { Face } from "./Face";
 
 type Mode = "chat" | "decision" | "write";
@@ -170,7 +171,7 @@ function PieceCard({
 }
 
 // Step 3: talk to the twin. It answers in bursts, as the person writes, and explains itself aside.
-export function Twin({ info }: { info: TwinInfo }) {
+export function Twin({ info, portrait }: { info: TwinInfo; portrait: string | null }) {
   const [interlocutor, setInterlocutor] = useState<string>("");
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
@@ -314,7 +315,11 @@ export function Twin({ info }: { info: TwinInfo }) {
       <div className="twin">
         <section className="card chat">
           <div className="chat-head">
-            <div className="avatar">{info.subject.name.slice(0, 1)}</div>
+            {portrait ? (
+              <img className="avatar" src={portrait} alt="" />
+            ) : (
+              <div className="avatar">{info.subject.name.slice(0, 1)}</div>
+            )}
             <div className="chat-who">
               <div className="chat-name">{info.subject.name}</div>
               <div className="chat-as">
@@ -401,6 +406,12 @@ export function Twin({ info }: { info: TwinInfo }) {
                   bubble.role === "twin" && bubble.answer === selected ? "selected" : ""
                 }`}
               >
+                {bubble.role === "twin" && (
+                  // The ditto mark opens each answer: what follows is the copy speaking.
+                  <span className="mark" aria-hidden="true">
+                    {bubbles[index - 1]?.answer !== bubble.answer ? "〃" : ""}
+                  </span>
+                )}
                 <span
                   className={`bubble ${bubble.role === "twin" ? "subject" : "other"}`}
                   onClick={() => bubble.answer !== undefined && setSelected(bubble.answer)}
@@ -409,7 +420,12 @@ export function Twin({ info }: { info: TwinInfo }) {
                 </span>
               </div>
             ))}
-            {busy && <div className="typing">γράφει…</div>}
+            {busy && (
+              <div className="typing">
+                <Ditto size={34} mood="wobble" />
+                {writing ? "γράφει…" : "πληκτρολογεί…"}
+              </div>
+            )}
             {problem && <p className="notice">{problem}</p>}
             <div ref={end} />
           </div>

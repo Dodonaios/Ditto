@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
+import { createDitto, faceDepth } from "./dittoBlob";
 import { FACE_TRIANGLES } from "./faceMesh";
 
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
@@ -20,20 +21,48 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+// How the twin appears: Ditto wobbles, then transforms into the face (see dittoBlob.ts).
+type Phase = "ditto" | "transform" | "face";
+const WOBBLE_MS = 1300;
+const TRANSFORM_MS = 1500;
+
 // The person's face in 3D: their portrait laid on the 478 points found in it.
 // It blinks, moves a little, and opens its mouth while the twin's messages arrive.
 // A mask, not a photorealistic head, and always labelled as an AI twin.
 export function Face({ speaking }: { speaking: boolean }) {
   const [face, setFace] = useState<FaceInfo | null>(null);
+  const [phase, setPhase] = useState<Phase>("ditto");
   const holder = useRef<HTMLDivElement>(null);
   const speakingRef = useRef(speaking);
   speakingRef.current = speaking;
+  // When the face started to grow out of Ditto; null while Ditto is still itself.
+  const morphStart = useRef<number | null>(null);
+
+  // Ditto first, then the transformation, then the face. Click the face to see it again.
+  // With reduced motion Ditto stays still before it changes.
+  const play = useCallback(() => {
+    morphStart.current = null;
+    setPhase("ditto");
+    const toTransform = window.setTimeout(() => {
+      morphStart.current = performance.now();
+      setPhase("transform");
+    }, WOBBLE_MS);
+    const toFace = window.setTimeout(() => setPhase("face"), WOBBLE_MS + TRANSFORM_MS);
+    return () => {
+      window.clearTimeout(toTransform);
+      window.clearTimeout(toFace);
+    };
+  }, []);
 
   useEffect(() => {
     getJson<FaceInfo>("/api/face")
       .then(setFace)
       .catch(() => setFace({ available: false }));
   }, []);
+
+  useEffect(() => {
+    if (face?.available) return play();
+  }, [face, play]);
 
   useEffect(() => {
     const element = holder.current;
@@ -47,7 +76,10 @@ export function Face({ speaking }: { speaking: boolean }) {
     element.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
+    // Orthographic: the face and the portrait card behind it line up exactly when the head looks
+    // straight ahead. With perspective the nearer face would look bigger and its edges would not
+    // meet the card. The head still turns, so its depth still shows.
+    const camera = new THREE.OrthographicCamera(-1.045, 1.045, 1.045, -1.045, 0.1, 20);
     camera.position.set(0, 0, 4.2);
 
     // Image coordinates (0..1, y down, z towards the camera negative) to 3D.
@@ -84,10 +116,8 @@ export function Face({ speaking }: { speaking: boolean }) {
     // Inside of the mouth: dark, just behind the lips, seen only when it opens.
     const [mx, my] = points[LOWER_INNER_LIP];
     const faceWidth = Math.abs(points[CHEEKS[0]][0] - points[CHEEKS[1]][0]);
-    const inside = new THREE.Mesh(
-      new THREE.CircleGeometry(faceWidth * 0.32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x2a1414 }),
-    );
+    const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1414 });
+    const inside = new THREE.Mesh(new THREE.CircleGeometry(faceWidth * 0.32, 24), insideMaterial);
     inside.scale.set(1, 0.7, 1);
     inside.position.set((mx - 0.5) * 2, -(my - 0.5) * 2, base[LOWER_INNER_LIP * 3 + 2] - 0.06);
     mesh.add(inside);
@@ -98,7 +128,9 @@ export function Face({ speaking }: { speaking: boolean }) {
     const fade = document.createElement("canvas");
     fade.width = fade.height = 128;
     const paint = fade.getContext("2d")!;
-    const gradient = paint.createRadialGradient(64, 60, 30, 64, 64, 64);
+    // Solid over the whole face, fading only towards the corners: a half-faded card behind the
+    // face would look darker than the face and leave a line where they meet.
+    const gradient = paint.createRadialGradient(64, 62, 48, 64, 64, 66);
     gradient.addColorStop(0, "#fff");
     gradient.addColorStop(1, "#000");
     paint.fillStyle = gradient;
@@ -113,8 +145,28 @@ export function Face({ speaking }: { speaking: boolean }) {
     const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cardMaterial);
     card.position.z = Math.min(...outline) - 0.03;
     card.renderOrder = -1;
-    mesh.add(card);
+    // The card belongs to the head, not to the face, so it can appear while Ditto is changing.
+    card.position.add(mesh.position);
+    head.add(card);
     scene.add(head);
+
+    // Ditto, in the face's own coordinates, so that at the end of its change it lies exactly
+    // where the face is, with the face's shape and image.
+    const outlineSize = new THREE.Vector3();
+    geometry.boundingBox!.getSize(outlineSize);
+    const ditto = createDitto(
+      {
+        centre,
+        halfWidth: outlineSize.x / 2,
+        halfHeight: outlineSize.y / 2,
+        depthAt: faceDepth(base, FACE_TRIANGLES),
+        backZ: card.position.z - mesh.position.z + 0.01,
+      },
+      texture,
+    );
+    ditto.group.position.copy(mesh.position);
+    head.add(ditto.group);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
     // How much each point follows the jaw: everything below the lips, less towards the cheeks.
     const lipY = points[LOWER_INNER_LIP][1];
@@ -157,6 +209,14 @@ export function Face({ speaking }: { speaking: boolean }) {
       }
       geometry.attributes.position.needsUpdate = true;
 
+      // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
+      // and the live face (which blinks and speaks) takes over only once the change is complete.
+      const begun = morphStart.current;
+      const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
+      ditto.update(still ? 0 : t, smoothstep(0, 1, progress), begun === null && !still ? 1 : 0);
+      mesh.visible = progress >= 1;
+      cardMaterial.opacity = smoothstep(0.45, 1, progress);
+
       head.rotation.y = 0.16 * Math.sin(t * 0.45);
       head.rotation.x = 0.05 * Math.sin(t * 0.7) + (speakingRef.current ? 0.02 * Math.sin(t * 5) : 0);
       head.rotation.z = 0.02 * Math.sin(t * 0.3);
@@ -170,7 +230,9 @@ export function Face({ speaking }: { speaking: boolean }) {
       geometry.dispose();
       material.dispose();
       cardMaterial.dispose();
+      insideMaterial.dispose();
       fadeTexture.dispose();
+      ditto.dispose();
       texture.dispose();
       renderer.dispose();
       element.removeChild(renderer.domElement);
@@ -179,7 +241,7 @@ export function Face({ speaking }: { speaking: boolean }) {
 
   if (!face?.available) return null;
   return (
-    <div className="face">
+    <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
       <div className="face-canvas" ref={holder} />
       <span className="face-badge">AI twin</span>
     </div>

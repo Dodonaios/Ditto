@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getJson } from "./api";
+import { Ditto } from "./Ditto";
 
 // Step 0: build a twin from the page. Data → who consents → the steps → done.
 // The same steps as the command line, run by the builder service; counts only come back.
@@ -470,8 +471,16 @@ function BuildScreen({ info, next }: { info: BuildInfo; next: () => void }) {
 function DoneScreen({ onFinished }: { onFinished: (step: "persona" | "twin") => void }) {
   return (
     <section className="card build-card">
-      <h3>Το twin είναι έτοιμο</h3>
-      <p className="hint">
+      <div className="ready">
+        <Ditto size={110} mood="idle" />
+        <div>
+          <h3>Το twin είναι έτοιμο</h3>
+          <p className="hint" style={{ margin: 0 }}>
+            Όπως το Ditto, πήρε τη μορφή κάποιου άλλου: από εδώ και πέρα γράφει όπως εκείνος.
+          </p>
+        </div>
+      </div>
+      <p className="hint" style={{ marginTop: 14 }}>
         Η μνήμη του χτίζεται στο παρασκήνιο την πρώτη φορά που θα του μιλήσεις. Το LoRA δεν χτίζεται από εδώ:
         θέλει κάρτα γραφικών, και ο οδηγός είναι στο README.
       </p>
