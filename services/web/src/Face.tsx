@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
-import { Ditto } from "./Ditto";
+import { createDitto } from "./dittoBlob";
 import { FACE_TRIANGLES } from "./faceMesh";
 
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
@@ -21,7 +21,7 @@ const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-// How the twin appears: Ditto wobbles, transforms, and the person's face takes its place.
+// How the twin appears: Ditto wobbles, flattens into the face and fades, and the face takes its place.
 type Phase = "ditto" | "transform" | "face";
 const WOBBLE_MS = 1100;
 const TRANSFORM_MS = 900;
@@ -48,13 +48,12 @@ export function Face({ speaking }: { speaking: boolean }) {
   const morphStart = useRef<number | null>(null);
 
   // Ditto first, then the transformation, then the face. Click the face to see it again.
-  // With reduced motion Ditto stays still and fades, and the face appears without growing.
+  // With reduced motion Ditto stays still before it changes.
   const play = useCallback(() => {
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     morphStart.current = null;
     setPhase("ditto");
     const toTransform = window.setTimeout(() => {
-      morphStart.current = still ? 0 : performance.now();
+      morphStart.current = performance.now();
       setPhase("transform");
     }, WOBBLE_MS);
     const toFace = window.setTimeout(() => setPhase("face"), WOBBLE_MS + TRANSFORM_MS);
@@ -112,7 +111,8 @@ export function Face({ speaking }: { speaking: boolean }) {
     geometry.setIndex([...FACE_TRIANGLES]);
     const texture = new THREE.TextureLoader().load(face.portrait);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+    // Transparent only so it can fade in out of Ditto; fully opaque once it has.
+    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide, transparent: true });
     const mesh = new THREE.Mesh(geometry, material);
 
     // The head turns around a point behind the face, as a real head does.
@@ -126,10 +126,8 @@ export function Face({ speaking }: { speaking: boolean }) {
     // Inside of the mouth: dark, just behind the lips, seen only when it opens.
     const [mx, my] = points[LOWER_INNER_LIP];
     const faceWidth = Math.abs(points[CHEEKS[0]][0] - points[CHEEKS[1]][0]);
-    const inside = new THREE.Mesh(
-      new THREE.CircleGeometry(faceWidth * 0.32, 24),
-      new THREE.MeshBasicMaterial({ color: 0x2a1414 }),
-    );
+    const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1414, transparent: true });
+    const inside = new THREE.Mesh(new THREE.CircleGeometry(faceWidth * 0.32, 24), insideMaterial);
     inside.scale.set(1, 0.7, 1);
     inside.position.set((mx - 0.5) * 2, -(my - 0.5) * 2, base[LOWER_INNER_LIP * 3 + 2] - 0.06);
     mesh.add(inside);
@@ -159,6 +157,14 @@ export function Face({ speaking }: { speaking: boolean }) {
     card.renderOrder = -1;
     mesh.add(card);
     scene.add(head);
+
+    // Ditto, in front of where the face will be. It flattens into the face's outline.
+    const ditto = createDitto();
+    scene.add(ditto.group);
+    const outlineSize = new THREE.Vector3();
+    geometry.boundingBox!.getSize(outlineSize);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    let shownMorph = -1;
 
     // How much each point follows the jaw: everything below the lips, less towards the cheeks.
     const lipY = points[LOWER_INNER_LIP][1];
@@ -201,15 +207,22 @@ export function Face({ speaking }: { speaking: boolean }) {
       }
       geometry.attributes.position.needsUpdate = true;
 
-      // The transformation: the head grows out of Ditto's place, a little squashed at first.
+      // The transformation: Ditto flattens into the face's outline and fades, while the face
+      // fades in where it was, with a small settle. Before it, Ditto wobbles.
       const begun = morphStart.current;
-      const grown = begun === null ? 0 : settle((performance.now() - begun) / TRANSFORM_MS);
-      const squash = 1 - Math.min(1, grown);
-      head.scale.set(
-        Math.max(0.001, grown * (1 + 0.35 * squash)),
-        Math.max(0.001, grown * (1 - 0.25 * squash)),
-        Math.max(0.001, grown),
-      );
+      const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
+      const flattened = smoothstep(0, 1, progress);
+      if (begun === null) ditto.wobble(t, still);
+      if (flattened !== shownMorph) {
+        ditto.morph(flattened, outlineSize.x / 2, outlineSize.y / 2);
+        shownMorph = flattened;
+      }
+      const shown = smoothstep(0.3, 1, progress);
+      material.opacity = shown;
+      cardMaterial.opacity = shown;
+      insideMaterial.opacity = shown;
+      head.visible = shown > 0;
+      head.scale.setScalar(0.92 + 0.08 * settle(progress));
 
       head.rotation.y = 0.16 * Math.sin(t * 0.45);
       head.rotation.x = 0.05 * Math.sin(t * 0.7) + (speakingRef.current ? 0.02 * Math.sin(t * 5) : 0);
@@ -224,7 +237,9 @@ export function Face({ speaking }: { speaking: boolean }) {
       geometry.dispose();
       material.dispose();
       cardMaterial.dispose();
+      insideMaterial.dispose();
       fadeTexture.dispose();
+      ditto.dispose();
       texture.dispose();
       renderer.dispose();
       element.removeChild(renderer.domElement);
@@ -234,12 +249,7 @@ export function Face({ speaking }: { speaking: boolean }) {
   if (!face?.available) return null;
   return (
     <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
-      <div className="face-canvas" ref={holder} style={{ opacity: phase === "ditto" ? 0 : 1 }} />
-      {phase !== "face" && (
-        <div className="face-stage">
-          <Ditto size={150} mood={phase === "ditto" ? "wobble" : "transform"} />
-        </div>
-      )}
+      <div className="face-canvas" ref={holder} />
       <span className="face-badge">AI twin</span>
     </div>
   );
