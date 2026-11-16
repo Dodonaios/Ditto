@@ -10,10 +10,11 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
+PROVIDERS = ("openai", "anthropic")
+DEFAULT_MODELS = {"openai": "gpt-6-luna", "anthropic": "claude-opus-5-5"}
 DEFAULT_PROVIDER = "anthropic"
-DEFAULT_MODEL = "claude-opus-5-5"
 
 
 class LLMError(RuntimeError):
@@ -34,15 +35,28 @@ class LLM(Protocol):
         ...
 
 
+def provider_for(key: str) -> str:
+    """The provider a key belongs to, from its prefix, when LLM_PROVIDER is not set."""
+    if key.startswith("sk-ant-"):
+        return "anthropic"
+    if key.startswith("sk-"):
+        return "openai"
+    return DEFAULT_PROVIDER
+
+
 def from_env() -> LLM | None:
     """The configured model, or None when no key is set (a clean clone has none)."""
     key = os.environ.get("LLM_API_KEY", "").strip()
     if not key:
         return None
-    provider = os.environ.get("LLM_PROVIDER", "").strip().lower() or DEFAULT_PROVIDER
-    model = os.environ.get("LLM_MODEL", "").strip() or DEFAULT_MODEL
-    if provider == "anthropic":
-        from .anthropic import AnthropicLLM
+    provider = os.environ.get("LLM_PROVIDER", "").strip().lower() or provider_for(key)
+    if provider not in PROVIDERS:
+        raise LLMError(f"Unknown LLM_PROVIDER: {provider!r}. Supported: {', '.join(PROVIDERS)}.")
+    model = os.environ.get("LLM_MODEL", "").strip() or DEFAULT_MODELS[provider]
+    if provider == "openai":
+        from .openai import OpenAILLM
 
-        return AnthropicLLM(model=model, api_key=key)
-    raise LLMError(f"Unknown LLM_PROVIDER: {provider!r}. Supported: anthropic.")
+        return OpenAILLM(model=model, api_key=key)
+    from .anthropic import AnthropicLLM
+
+    return AnthropicLLM(model=model, api_key=key)

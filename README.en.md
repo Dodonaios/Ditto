@@ -1,0 +1,297 @@
+# Ditto
+
+[Ελληνικά](./README.md) · **English**
+
+Ditto builds a digital twin of a person from their own digital footprint: chats, emails, documents and notes. The twin answers, writes and decides the way that person would, in the style they use with each person they talk to, and it shows **why** it answered as it did.
+
+The repository includes an invented person, Aris, so the whole system runs without real data and without keys. Aris writes in Greek and in "greeklish" (Greek typed in Latin letters), as many Greek speakers do in chats. The interface is in Greek.
+
+## Quick start
+
+You need only [Git](https://git-scm.com/) and [Docker](https://www.docker.com/products/docker-desktop/). Python and Node run inside the containers.
+
+```bash
+git clone https://github.com/Dodonaios/Ditto.git
+```
+
+```bash
+cd Ditto
+```
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:5173>. No `.env` and no key are needed. The first build takes a few minutes, because it downloads the memory's embedding model (220 MB).
+
+To talk to the twin, put an LLM key in a file named `.env` and start the project again. OpenAI and Anthropic are supported:
+
+```
+LLM_PROVIDER=openai
+LLM_MODEL=gpt-6-luna
+LLM_API_KEY=<your key>
+```
+
+For Anthropic: `LLM_PROVIDER=anthropic` and, for example, `LLM_MODEL=claude-opus-5-5`.
+
+The prebuilt Persona Model of Aris is not in the repository yet (see "Status"). Until it is, build it once with your key, after `up` has run:
+
+```bash
+docker compose run --rm demo-analyze run
+```
+
+## What you will see
+
+The page follows the path from raw data to answers, in four steps.
+
+| Step | What it shows | Needs an LLM key? |
+|---|---|---|
+| 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
+| 2 Persona Model | What the system learned about the person: knowledge, style per audience, preferences, decision patterns. Every line opens to show the messages that support it | To build it |
+| 3 Twin | Chat with the twin, and a "decision" mode. Next to it, the "why it answered this way" panel | Yes |
+| 4 Evaluation (Αξιολόγηση) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
+
+## Key features
+
+- **Four sources.** WhatsApp (Android and iPhone), emails (`.mbox` from Google Takeout), documents (`.docx`, `.pdf`, `.txt`, `.md`) and notes, in one common schema.
+- **Consent before anything else.** A conversation is kept only if everyone who writes in it has consented. What is refused is never written anywhere.
+- **An inspectable Persona Model.** Every claim points at real messages. A claim with no evidence is dropped.
+- **Style per audience.** The same person writes greeklish to friends, proper Greek to their mother and careful prose in emails. So does the twin.
+- **Bursts of messages.** The twin sends three short messages instead of one long one, when that is how the person writes.
+- **It answers and it decides.** In decision mode it takes a position on a dilemma, using the person's decision patterns.
+- **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
+- **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
+- **Two engines.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs.
+- **Measurable fidelity.** A replay test on replies the system has never seen, with a baseline and a blind judge.
+
+## Architecture
+
+Every part is its own container. `docker compose up` starts the web app and the twin API, after running the synthetic persona through the pipeline.
+
+```mermaid
+flowchart LR
+  A[Exports<br/>chats, emails,<br/>documents, notes] --> B[ingest<br/>connectors +<br/>consent filter]
+  L[(Consent<br/>list)] --> B
+  B --> C[(Common schema)]
+  C --> S{split<br/>once}
+  S --> T[(train part)]
+  S --> X[(held-out)]
+  T --> D[analyze<br/>LLM]
+  D --> E[Persona Model<br/>with evidence]
+  T --> M[(Memory<br/>hybrid search)]
+  T --> F[dataset<br/>dialogs]
+  F --> G[train<br/>LoRA on Krikri]
+  E --> H[twin API]
+  M --> H
+  G -.->|second engine| H
+  H --> W[web<br/>chat + why]
+  X --> K[eval<br/>replay, baseline,<br/>blind judge]
+  H --> K
+```
+
+| Service | What it does |
+|---|---|
+| `ingest` | Reads the exports, applies the consent filter, writes the common schema |
+| `dataset` | Defines the split and builds the dialog dataset for the LoRA |
+| `analyze` | Builds the Persona Model with an LLM, from the train part only |
+| `train` | Trains the LoRA and serves Krikri (only on a machine with a GPU) |
+| `twin` | The twin API: memory, engines, the "why" |
+| `eval` | The replay test. The only step that reads the held-out part |
+| `web` | The interface, in React |
+
+Shared code: `shared/schema` (data schema, split, Persona Model, the protocol for message bursts) and `shared/llm` (a provider-agnostic LLM interface).
+
+**The twin's two engines**
+
+- **LLM:** a large model through an API, from OpenAI or Anthropic. Its prompt holds the Persona Model and the relevant memories. It runs anywhere with one key.
+- **LoRA:** Llama-Krikri-8B-Instruct by ILSP, with a LoRA trained on the dialogs. Here the style lives in the model's weights, and the prompt says only the person's name and who they are talking to. It needs a machine with a GPU.
+
+## Approach and rationale
+
+**How it learns**
+
+1. Exports become conversations and messages in a common schema. Each person has the same id across all sources.
+2. The last 10% of every dialog is set aside, once. No later step sees it, except the evaluation.
+3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts.
+4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
+5. The dialogs also become training data for the LoRA, with the message bursts preserved.
+
+**How we measure fidelity**
+
+For every reply of the person that was set aside, each engine is given the conversation up to that point and answers. We compare with what the person really wrote:
+
+- **Surface measures, without an LLM:** same script (Greek or greeklish), number of messages, length, capitals and punctuation, shared words.
+- **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style.
+- **A baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned from the footprint.
+
+**How we protect privacy**
+
+- Real data lives outside the repository, in the folder that `DATA_DIR` names. `.gitignore`, a script and CI keep data, models and keys out of git.
+- Each subject has a consent list. Anyone who is not on it has not consented, and every conversation they write in is refused whole.
+- Each container sees only the folders it needs. Raw data is read-only everywhere.
+- Pipeline steps print counts only, never names or text.
+- Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
+- A person always starts the pipeline on real data.
+- The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
+
+## Status
+
+What has and has not been verified, as of 16 November 2026:
+
+- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, and 107 automated tests.
+- **Not yet with a real LLM:** the analysis, the chat and the replay test have run only with a fake LLM in tests. This is why the repository does not yet include Aris's Persona Model or evaluation results.
+- **Not yet on a GPU:** the LoRA training and the model server have not run on a real card.
+- **Not yet on real exports:** the connectors have been tried only on our own samples.
+
+## With your own data
+
+1. Create a data folder **outside the repository**, for example `D:/DittoData`. Not inside OneDrive, Dropbox or any other synced folder, and ideally on an encrypted disk.
+
+2. Copy `.env.example` to `.env` and set `DATA_DIR` to that folder.
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Put the exports under `<DATA_DIR>/<SUBJECT_ID>/raw/`, one folder per source:
+
+   | Folder | What goes in |
+   |---|---|
+   | `whatsapp/` | The `.txt` files from "Export chat", from Android or iPhone. If the export is a `.zip`, unzip it. |
+   | `email/` | The `.mbox` from Google Takeout |
+   | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
+   | `notes/` | `.txt`, `.md` |
+
+   If the name of a document or note starts with a date (`2026-03-14 Title.md`), that is taken as its date.
+
+4. Write the consent list at `<DATA_DIR>/<SUBJECT_ID>/consent/people.json`. [`demo/persona/consent/people.json`](./demo/persona/consent/people.json) is a template.
+
+5. Run the steps in order. The analysis and the evaluation need an LLM key and cost money.
+
+   ```bash
+   docker compose run --rm ingest run
+   ```
+
+   ```bash
+   docker compose run --rm dataset split
+   ```
+
+   ```bash
+   docker compose run --rm analyze run
+   ```
+
+   ```bash
+   docker compose up --build
+   ```
+
+While your `.env` sets `DATA_DIR`, the page shows your own data. To see the synthetic persona again:
+
+```bash
+docker compose --env-file .env.example up --build
+```
+
+## Commands
+
+| What you want | Command |
+|---|---|
+| Everything, with the synthetic persona | `docker compose up --build` |
+| The synthetic persona, while your `.env` sets `DATA_DIR` | `docker compose --env-file .env.example up --build` |
+| Stop | `docker compose down` |
+| Ingest your own data | `docker compose run --rm ingest run` |
+| Split (once, and again when new data arrives) | `docker compose run --rm dataset split` |
+| Persona Model for your own data (needs an LLM key, costs money) | `docker compose run --rm analyze run` |
+| Persona Model of the synthetic persona, from scratch (needs an LLM key) | `docker compose run --rm demo-analyze run` |
+| Replay test with a baseline (needs an LLM key, costs money) | `docker compose run --rm eval replay` |
+| Dialog dataset for the LoRA | `docker compose run --rm dataset build` |
+| Train LoRA v0 (only on a machine with an NVIDIA GPU) | `docker compose --profile lora run --rm train-lora` |
+| Model server for the LoRA (on the same machine) | `docker compose --profile lora up lora-server` |
+| Check that a step sees its folders | `docker compose run --rm ingest check` (same for `dataset`, `analyze`, `train`) |
+| The structure of your exports, without their content | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
+| Check that no data or keys are tracked by git | `python scripts/check_forbidden_files.py` |
+
+The replay test takes `--limit 20` to use fewer cases and `--no-judge` to skip the judge.
+
+### Training the LoRA
+
+This runs on a machine with an NVIDIA card, the latest NVIDIA driver and Docker Desktop with WSL 2. It is sized for 8 GB of GPU memory and 16 GB of RAM or more.
+
+1. Build the dataset: `docker compose run --rm dataset build`.
+2. Run `train-lora`. The first run downloads Krikri (about 16 GB). The result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`.
+3. Start `lora-server` on the same machine (port 8001).
+4. On the machine that runs the twin, set in `.env`: `TWIN_MODEL_ENDPOINT=http://<address of the GPU machine>:8001/v1`.
+
+The chat then gets an LLM / LoRA switch, and the replay test also measures the LoRA engine. If the card runs out of memory while training, lower `TRAIN_MAX_LENGTH` in `.env` (for example to 512).
+
+## Data rules
+
+The full rules are in section 8 of [PLAN.md](./PLAN.md) (in Greek). In short:
+
+- **No personal data, dataset or model in git.** Not even temporarily.
+- Real data lives only under `DATA_DIR`, per subject:
+
+  ```
+  <DATA_DIR>/<SUBJECT_ID>/
+  ├── raw/          # the exports as downloaded (read-only for every container)
+  ├── consent/      # the consent list
+  ├── normalized/   # the data in the common schema
+  ├── split/        # train and held-out
+  ├── analysis/     # the Persona Model: mind_snapshot.json, behavior_architecture.md
+  ├── memory/       # the index of the twin's memory
+  ├── eval/         # the results of the replay test
+  ├── datasets/     # the training data
+  └── models/       # the LoRA
+  ```
+
+- Only conversations in which **everyone** who writes is on the consent list are kept.
+- API keys go only in `.env`.
+- A person always starts the pipeline on real data. Logs hold counts and ids only.
+- The repository holds only the synthetic persona, in [`demo/`](./demo/), and small fake samples in [`tests/fixtures/`](./tests/fixtures/).
+
+## For contributors
+
+The plan, the decisions and the progress are in [PLAN.md](./PLAN.md). The rules for Claude Code are in [CLAUDE.md](./CLAUDE.md). Both are in Greek.
+
+```
+services/
+  ingest/     # exports → common schema, with the consent filter
+  dataset/    # split and dialog dataset
+  analyze/    # Persona Model
+  train/      # LoRA on Krikri, and the model server
+  twin/       # twin API: memory and engines
+  web/        # React
+shared/
+  schema/     # common schema, split, Persona Model, burst protocol
+  llm/        # provider-agnostic LLM interface
+eval/         # replay test
+demo/         # the synthetic persona
+tests/        # tests
+scripts/      # helper scripts
+```
+
+**How we work**
+
+- One phase of `PLAN.md` is one branch (`phase-<n>-<description>`) and one PR.
+- Nobody pushes straight to `main`. Turn on the hook that blocks it, once:
+
+  ```bash
+  git config core.hooksPath .githooks
+  ```
+
+- CI runs on every PR: a check for data and keys, lint, tests, the web build, and `docker compose up` on a clean clone.
+
+**Tests without Docker**
+
+With Python 3.12 or newer:
+
+```bash
+pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/twin -e eval
+```
+
+```bash
+pytest
+```
+
+**Notes for Windows**
+
+- In `.env`, write `DATA_DIR` with `/`, for example `D:/DittoData`.
+- The repository keeps every file with LF line endings (see `.gitattributes`). Do not change them to CRLF.
