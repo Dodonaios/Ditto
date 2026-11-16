@@ -1,0 +1,519 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { getJson } from "./api";
+
+// Step 0: build a twin from the page. Data → who consents → the steps → done.
+// The same steps as the command line, run by the builder service; counts only come back.
+
+type Screen = "data" | "people" | "build" | "done";
+
+type BuildInfo = {
+  mode: "demo" | "own";
+  can_upload: boolean;
+  raw: Record<string, number>;
+  consent_saved: boolean;
+  built: boolean;
+  llm: string | null;
+  kinds: string[];
+};
+
+type Row = {
+  source: string;
+  alias: string;
+  name: string;
+  consent: boolean;
+  me: boolean;
+  messages: number;
+  conversations: number;
+};
+
+type StepView = {
+  name: string;
+  label: string;
+  state: "pending" | "running" | "done" | "failed" | "skipped";
+  report: Record<string, any>;
+  error: string | null;
+  seconds: number | null;
+};
+
+type Status = { running: boolean; steps: StepView[] };
+
+type Estimate = {
+  messages: number;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  llm: string | null;
+  usd: number | null;
+};
+
+type UploadResult = { name: string; ok: boolean; kind?: string; files?: number; dropped?: number; reason?: string };
+
+const SCREENS: { key: Screen; label: string }[] = [
+  { key: "data", label: "Δεδομένα" },
+  { key: "people", label: "Συναίνεση" },
+  { key: "build", label: "Χτίσιμο" },
+  { key: "done", label: "Έτοιμο" },
+];
+
+const RAW_LABELS: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  email: "Email",
+  documents: "Έγγραφα",
+  notes: "Σημειώσεις",
+  instagram: "Instagram",
+  facebook: "Facebook",
+};
+
+const KIND_LABELS: Record<string, string> = {
+  auto: "Αυτόματα",
+  whatsapp: "WhatsApp (.txt ή .zip)",
+  email: "Email (.mbox ή Takeout .zip)",
+  instagram: "Instagram (.zip)",
+  facebook: "Facebook (.zip)",
+  documents: "Έγγραφα",
+  notes: "Σημειώσεις",
+};
+
+const STATE_MARKS: Record<StepView["state"], string> = {
+  pending: "·",
+  running: "…",
+  done: "✓",
+  failed: "✗",
+  skipped: "–",
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function errorOf(response: Response): Promise<string> {
+  try {
+    const body = await response.json();
+    return typeof body.detail === "string" ? body.detail : `Σφάλμα ${response.status}`;
+  } catch {
+    return `Σφάλμα ${response.status}`;
+  }
+}
+
+// What a finished step found, in one line. Only counts, as the builder sends them.
+function summary(step: StepView): string {
+  const r = step.report;
+  if (step.state === "failed") return step.error ?? "Απέτυχε.";
+  if (step.state === "skipped") return step.error ?? "Παραλείφθηκε.";
+  if (step.state !== "done") return "";
+  switch (step.name) {
+    case "ingest":
+      return Object.entries(r)
+        .filter(([, counts]) => counts.found)
+        .map(([source, counts]) => {
+          const refused = counts.rejected_no_consent ? `, ${counts.rejected_no_consent} χωρίς συναίνεση` : "";
+          return `${RAW_LABELS[source === "document" ? "documents" : source === "note" ? "notes" : source] ?? source}: ${counts.kept ?? 0} από ${counts.found}${refused}`;
+        })
+        .join(" · ");
+    case "split":
+      return `${r.train} μηνύματα για μάθηση, ${r.held_out} στην άκρη για την αξιολόγηση`;
+    case "dataset":
+      return `${r.examples} παραδείγματα διαλόγου για το LoRA`;
+    case "face":
+      return r.portrait
+        ? `Βρέθηκε σε ${r.subject_faces} από ${r.faces} πρόσωπα, σε ${r.photos} φωτογραφίες`
+        : r.photos
+          ? "Δεν βρέθηκε πρόσωπο στις φωτογραφίες"
+          : "Δεν υπάρχουν φωτογραφίες";
+    case "analyze":
+      return `${r.knowledge} γνώσεις, ${r.style} προφίλ ύφους, ${r.preferences} προτιμήσεις, ${r.decision_patterns} μοτίβα αποφάσεων (${r.model})`;
+    default:
+      return "";
+  }
+}
+
+function Steps({ status }: { status: Status | null }) {
+  if (!status || status.steps.length === 0) return null;
+  return (
+    <ol className="job">
+      {status.steps.map((step) => (
+        <li key={step.name} className={`job-step ${step.state}`}>
+          <span className="job-mark">{STATE_MARKS[step.state]}</span>
+          <div>
+            <div className="job-label">
+              {step.label}
+              {step.seconds !== null && <span className="job-time"> · {step.seconds} δλ.</span>}
+            </div>
+            {summary(step) && <div className="job-report">{summary(step)}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function DataScreen({ info, onInfo, next }: { info: BuildInfo; onInfo: () => void; next: () => void }) {
+  const [kind, setKind] = useState("auto");
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<UploadResult[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  async function send(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const form = new FormData();
+    form.append("kind", kind);
+    for (const file of Array.from(files)) form.append("files", file);
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await fetch("/api/build/upload", { method: "POST", body: form });
+      if (!response.ok) {
+        setProblem(await errorOf(response));
+        return;
+      }
+      const body = await response.json();
+      setResults((list) => [...body.results, ...list]);
+      onInfo();
+    } catch {
+      setProblem("Το ανέβασμα απέτυχε.");
+    } finally {
+      setBusy(false);
+      if (picker.current) picker.current.value = "";
+    }
+  }
+
+  const sources = Object.entries(info.raw);
+  return (
+    <section className="card build-card">
+      {info.mode === "demo" ? (
+        <>
+          <h3>Ο Άρης, από τα ωμά του δεδομένα</h3>
+          <p className="hint">
+            Αυτό είναι το συνθετικό παράδειγμα: τα exports ενός επινοημένου ανθρώπου, μέσα στο repo. Θα
+            χτιστεί από την αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για δικά σου
+            δεδομένα, όρισε <code>DATA_DIR</code> στο <code>.env</code> και ξανασήκωσε το project.
+          </p>
+        </>
+      ) : (
+        <>
+          <h3>Ανέβασε τα exports σου</h3>
+          <p className="hint">
+            Μένουν στον φάκελο <code>DATA_DIR</code>, σε αυτόν τον υπολογιστή, εκτός repo. Από τα zip του
+            Instagram και του Facebook κρατιούνται μόνο οι φωτογραφίες: τα μηνύματα άλλων και τα στοιχεία
+            του λογαριασμού δεν γράφονται πουθενά.
+          </p>
+          <div className="upload-row">
+            <label>
+              Τι ανεβάζεις:{" "}
+              <select value={kind} onChange={(event) => setKind(event.target.value)}>
+                {info.kinds.map((key) => (
+                  <option key={key} value={key}>
+                    {KIND_LABELS[key] ?? key}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div
+            className={`drop ${over ? "over" : ""}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOver(false);
+              void send(event.dataTransfer.files);
+            }}
+            onClick={() => picker.current?.click()}
+          >
+            {busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip, ή πάτα για να διαλέξεις"}
+            <input ref={picker} type="file" multiple hidden onChange={(event) => void send(event.target.files)} />
+          </div>
+          {problem && <p className="notice">{problem}</p>}
+          {results.length > 0 && (
+            <ul className="uploads">
+              {results.map((result, index) => (
+                <li key={index} className={result.ok ? "" : "bad"}>
+                  {result.name}:{" "}
+                  {result.ok
+                    ? `${RAW_LABELS[result.kind ?? ""] ?? result.kind}, ${result.files} αρχεία${result.dropped ? `, ${result.dropped} αγνοήθηκαν` : ""}`
+                    : result.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <div className="raw-counts">
+        {sources.length === 0 ? (
+          <span className="hint">Δεν υπάρχουν ακόμα δεδομένα.</span>
+        ) : (
+          sources.map(([source, count]) => (
+            <span key={source} className="tag">
+              {RAW_LABELS[source] ?? source}: {count} αρχεία
+            </span>
+          ))
+        )}
+      </div>
+      <div className="build-actions">
+        <button className="send" disabled={sources.length === 0} onClick={next}>
+          Συνέχεια
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function PeopleScreen({ next }: { next: () => void }) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    getJson<{ rows: Row[]; errors: Record<string, string> }>("/api/build/people")
+      .then((body) => {
+        setRows(body.rows);
+        setErrors(body.errors);
+      })
+      .catch(() => setProblem("Τα exports δεν διαβάστηκαν."));
+  }, []);
+
+  function change(index: number, patch: Partial<Row>) {
+    setRows((list) => list && list.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  }
+
+  async function save() {
+    if (!rows) return;
+    setSaving(true);
+    setProblem(null);
+    try {
+      const response = await fetch("/api/build/people", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows }),
+      });
+      if (!response.ok) {
+        setProblem(await errorOf(response));
+        return;
+      }
+      next();
+    } catch {
+      setProblem("Η λίστα δεν αποθηκεύτηκε.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!rows) return <p className="hint">{problem ?? "Διαβάζω τα exports…"}</p>;
+  const sources = [...new Set(rows.map((row) => row.source))];
+  return (
+    <section className="card build-card">
+      <h3>Ποιος είσαι, και ποιος έχει συναινέσει</h3>
+      <p className="hint">
+        Αυτά είναι όλα τα ονόματα και οι διευθύνσεις που βρέθηκαν στα exports. Μια συζήτηση μπαίνει μόνο αν
+        έχουν συναινέσει όλοι όσοι συμμετέχουν σε αυτήν· οι υπόλοιπες δεν γράφονται πουθενά. Γράψε το
+        ίδιο όνομα σε δύο γραμμές και είναι ο ίδιος άνθρωπος σε όλες τις πηγές.
+      </p>
+      {sources.map((source) => (
+        <div key={source}>
+          <div className="why-label">
+            {RAW_LABELS[source] ?? source}
+            {errors[source] ? ` · δεν διαβάστηκε όλο (${errors[source]})` : ""}
+          </div>
+          <table className="consent">
+            <thead>
+              <tr>
+                <th>Στο export</th>
+                <th>Μηνύματα</th>
+                <th>Ποιος είναι</th>
+                <th>Εσύ</th>
+                <th>Συναινεί</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) =>
+                row.source !== source ? null : (
+                  <tr key={index} className={row.me ? "me" : ""}>
+                    <td>{row.alias}</td>
+                    <td>{row.messages}</td>
+                    <td>
+                      <input
+                        value={row.name}
+                        placeholder={row.alias}
+                        onChange={(event) => change(index, { name: event.target.value })}
+                        aria-label={`Ποιος είναι ο ${row.alias}`}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={row.me}
+                        onChange={(event) => change(index, { me: event.target.checked })}
+                        aria-label="Αυτός είμαι εγώ"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={row.me || row.consent}
+                        disabled={row.me}
+                        onChange={(event) => change(index, { consent: event.target.checked })}
+                        aria-label="Έχει συναινέσει"
+                      />
+                    </td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {rows.length === 0 && <p className="hint">Δεν βρέθηκαν συνομιλητές (μόνο έγγραφα και σημειώσεις).</p>}
+      {problem && <p className="notice">{problem}</p>}
+      <div className="build-actions">
+        <button className="send" disabled={saving} onClick={() => void save()}>
+          Αποθήκευση και συνέχεια
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function BuildScreen({ info, next }: { info: BuildInfo; next: () => void }) {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [analysis, setAnalysis] = useState<Status | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const follow = useCallback(async (set: (status: Status) => void) => {
+    for (;;) {
+      const current = await getJson<Status>("/api/build/status");
+      set(current);
+      if (!current.running) return current;
+      await sleep(1000);
+    }
+  }, []);
+
+  async function start(url: string, set: (status: Status) => void): Promise<Status | null> {
+    setProblem(null);
+    const response = await fetch(url, { method: "POST" });
+    if (!response.ok) {
+      setProblem(await errorOf(response));
+      return null;
+    }
+    return follow(set);
+  }
+
+  async function buildFree() {
+    setEstimate(null);
+    setAnalysis(null);
+    const done = await start("/api/build/run", setStatus);
+    if (done && done.steps.every((step) => step.state !== "failed")) {
+      try {
+        setEstimate(await getJson<Estimate>("/api/build/estimate"));
+      } catch {
+        setProblem("Δεν υπολογίστηκε το κόστος της ανάλυσης.");
+      }
+    }
+  }
+
+  const freeDone = status !== null && !status.running && status.steps.every((s) => s.state !== "failed");
+  const analysisDone = analysis !== null && !analysis.running && analysis.steps.every((s) => s.state === "done");
+  const running = (status?.running ?? false) || (analysis?.running ?? false);
+  return (
+    <section className="card build-card">
+      <h3>Χτίσιμο</h3>
+      <p className="hint">
+        Πρώτα τα δωρεάν βήματα, που τρέχουν σε αυτόν τον υπολογιστή. Μετά η ανάλυση, που καλεί το LLM: πριν
+        ξεκινήσει βλέπεις πόσο θα κοστίσει. Η μνήμη του twin χτίζεται μόνη της όταν τελειώσουν.
+      </p>
+      <div className="build-actions">
+        <button className="send" disabled={running} onClick={() => void buildFree()}>
+          {status ? "Χτίσε ξανά" : "Χτίσε"}
+        </button>
+      </div>
+      <Steps status={status} />
+
+      {freeDone && estimate && (
+        <div className="estimate">
+          <div className="why-label">Ανάλυση: το Persona Model</div>
+          {info.llm ? (
+            <p>
+              Θα στείλει περίπου {estimate.input_tokens.toLocaleString("el-GR")} tokens από {estimate.messages}{" "}
+              μηνύματα, σε {estimate.calls} {estimate.calls === 1 ? "κλήση" : "κλήσεις"} στο <code>{info.llm}</code>.{" "}
+              {estimate.usd !== null
+                ? `Εκτίμηση: έως ~${estimate.usd.toFixed(3)} $, μαζί με τον χρόνο σκέψης του μοντέλου.`
+                : "Το κόστος αυτού του μοντέλου δεν είναι γνωστό εδώ."}
+            </p>
+          ) : (
+            <p>Χρειάζεται κλειδί LLM στο .env για την ανάλυση.</p>
+          )}
+          <button
+            className="send"
+            disabled={!info.llm || running || analysisDone}
+            onClick={() => void start("/api/build/analyze", setAnalysis)}
+          >
+            {estimate.usd !== null ? `Ξεκίνα την ανάλυση (~${estimate.usd.toFixed(3)} $)` : "Ξεκίνα την ανάλυση"}
+          </button>
+          <Steps status={analysis} />
+        </div>
+      )}
+      {problem && <p className="notice">{problem}</p>}
+      <div className="build-actions">
+        <button className="send" disabled={!analysisDone && !(freeDone && !info.llm)} onClick={next}>
+          Συνέχεια
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function DoneScreen({ onFinished }: { onFinished: (step: "persona" | "twin") => void }) {
+  return (
+    <section className="card build-card">
+      <h3>Το twin είναι έτοιμο</h3>
+      <p className="hint">
+        Η μνήμη του χτίζεται στο παρασκήνιο την πρώτη φορά που θα του μιλήσεις. Το LoRA δεν χτίζεται από εδώ:
+        θέλει κάρτα γραφικών, και ο οδηγός είναι στο README.
+      </p>
+      <div className="build-actions">
+        <button className="send" onClick={() => onFinished("persona")}>
+          Δες το Persona Model
+        </button>
+        <button className="send" onClick={() => onFinished("twin")}>
+          Μίλα στο twin
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function Build({ onFinished }: { onFinished: (step: "persona" | "twin") => void }) {
+  const [screen, setScreen] = useState<Screen>("data");
+  const [info, setInfo] = useState<BuildInfo | null>(null);
+  const [problem, setProblem] = useState(false);
+
+  const load = useCallback(() => {
+    getJson<BuildInfo>("/api/build/info")
+      .then(setInfo)
+      .catch(() => setProblem(true));
+  }, []);
+  useEffect(load, [load]);
+
+  if (problem) return <p className="notice">Η υπηρεσία χτισίματος (builder) δεν απαντά.</p>;
+  if (!info) return <p className="hint">Φόρτωση…</p>;
+  return (
+    <>
+      <nav className="build-nav">
+        {SCREENS.map((item, index) => (
+          <span key={item.key} className={`build-nav-item ${screen === item.key ? "active" : ""}`}>
+            {index + 1}. {item.label}
+          </span>
+        ))}
+      </nav>
+      {screen === "data" && <DataScreen info={info} onInfo={load} next={() => setScreen("people")} />}
+      {screen === "people" && <PeopleScreen next={() => setScreen("build")} />}
+      {screen === "build" && <BuildScreen info={info} next={() => setScreen("done")} />}
+      {screen === "done" && <DoneScreen onFinished={onFinished} />}
+    </>
+  );
+}

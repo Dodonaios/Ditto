@@ -583,3 +583,139 @@ details.evidence > summary {
   color: var(--text-soft);
   font-size: 13px;
 }
+
+/* --- Step 0: building a twin -------------------------------------------------- */
+
+.build-nav {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.build-nav-item.active {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.build-card h3 {
+  margin-bottom: 8px;
+}
+
+.build-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.raw-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.upload-row {
+  margin: 10px 0;
+}
+
+.drop {
+  padding: 28px 16px;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  text-align: center;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.drop.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.uploads {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.uploads .bad {
+  color: #a33;
+}
+
+table.consent {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 14px;
+  font-size: 14px;
+}
+
+table.consent th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-faint);
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+table.consent td {
+  padding: 4px 6px;
+  border-top: 1px solid var(--border);
+}
+
+table.consent tr.me td {
+  background: var(--accent-soft);
+}
+
+table.consent input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.job {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.job-step {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.job-mark {
+  width: 18px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.job-step.done .job-mark {
+  color: #2e7d32;
+}
+
+.job-step.failed .job-mark {
+  color: #a33;
+}
+
+.job-step.running .job-label {
+  font-weight: 600;
+}
+
+.job-time,
+.job-report {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.estimate {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 6px;
+}
