@@ -21,6 +21,8 @@ MIN_SCORE = 0.85  # detector confidence below this is not a face we trust
 MIN_FACE = 64  # pixels: smaller faces are too blurry to recognise or to use
 MAX_SIDE = 1280  # photos are scaled down to this before detection
 PORTRAIT_SIZE = 512
+DETECT_SIDE = 640  # faces are searched on a copy no larger than this
+HEIF_SUFFIXES = {".heic", ".heif"}
 SHARPNESS_SIZE = 192  # faces are compared for sharpness at this size
 
 
@@ -39,8 +41,11 @@ class FaceModels:
     def read(self, path: Path) -> np.ndarray | None:
         """The photo as BGR pixels, scaled down if large; None if it cannot be read."""
         cv2 = self._cv2
-        data = np.fromfile(str(path), dtype=np.uint8)
-        image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+        if path.suffix.lower() in HEIF_SUFFIXES:
+            image = self._read_heif(path)
+        else:
+            data = np.fromfile(str(path), dtype=np.uint8)
+            image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
         if image is None:
             return None
         scale = MAX_SIDE / max(image.shape[:2])
@@ -48,13 +53,58 @@ class FaceModels:
             image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         return image
 
-    def detect(self, image: np.ndarray) -> list[np.ndarray]:
-        """Rows of 15 numbers: box (4), five points (10), score."""
-        height, width = image.shape[:2]
+    def _read_heif(self, path: Path) -> np.ndarray | None:
+        """HEIC/HEIF, as iPhones and Instagram exports save photos; OpenCV cannot read it."""
+        import pillow_heif
+        from PIL import Image, ImageOps
+
+        pillow_heif.register_heif_opener()
+        try:
+            with Image.open(path) as photo:
+                rgb = np.asarray(ImageOps.exif_transpose(photo).convert("RGB"))
+        except (OSError, ValueError):
+            return None
+        return self._cv2.cvtColor(rgb, self._cv2.COLOR_RGB2BGR)
+
+    def _detect(self, image: np.ndarray) -> list[np.ndarray]:
+        """Faces found on a copy no larger than DETECT_SIDE, positions in the image's pixels.
+
+        YuNet is far more confident on smaller pictures: a close-up it scores 0.77
+        at 1080 pixels scores 0.94 at 540.
+        """
+        scale = min(1.0, DETECT_SIDE / max(image.shape[:2]))
+        small = image
+        if scale < 1:
+            small = self._cv2.resize(
+                image, None, fx=scale, fy=scale, interpolation=self._cv2.INTER_AREA
+            )
+        height, width = small.shape[:2]
         self._detector.setInputSize((width, height))
-        _, rows = self._detector.detect(image)
+        _, rows = self._detector.detect(small)
         if rows is None:
             return []
+        found = []
+        for row in rows:
+            row = row.copy()
+            row[:14] /= scale  # box and five points; the score stays
+            found.append(row)
+        return found
+
+    def detect(self, image: np.ndarray) -> list[np.ndarray]:
+        """Rows of 15 numbers: box (4), five points (10), score.
+
+        A close-up whose face fills the frame (a typical profile photo) can still be
+        missed; then the photo is searched again with a margin around it, as if
+        taken from further away, and the positions are brought back.
+        """
+        rows = self._detect(image)
+        if not rows:
+            pad = max(image.shape[:2]) // 3
+            framed = self._cv2.copyMakeBorder(image, pad, pad, pad, pad, self._cv2.BORDER_REPLICATE)
+            for row in self._detect(framed):
+                row[0:2] -= pad  # x, y of the box (width and height stay)
+                row[4:14] -= pad  # x, y of each of the five points
+                rows.append(row)
         return [row for row in rows if row[2] >= MIN_FACE and row[3] >= MIN_FACE]
 
     def feature(self, image: np.ndarray, row: np.ndarray) -> np.ndarray:
@@ -85,10 +135,13 @@ class FaceModels:
         """
         cv2 = self._cv2
         x, y, w, h = box
-        side = 2.0 * max(w, h)
+        height, width = image.shape[:2]
         cx, cy = x + w / 2, y + h / 2 - 0.08 * h
-        left, top = int(round(cx - side / 2)), int(round(cy - side / 2))
-        size = int(round(side))
+        # Twice the face, but never more than the photo: a close-up keeps a tighter frame
+        # instead of being padded with made-up edges. The frame is moved to stay inside.
+        size = int(round(min(2.0 * max(w, h), width, height)))
+        left = int(round(min(max(cx - size / 2, 0), width - size)))
+        top = int(round(min(max(cy - size / 2, 0), height - size)))
         canvas = image.copy()
         for ox, oy, ow, oh in other_boxes:
             corner = (int(round(ox)), int(round(oy)))
@@ -98,12 +151,11 @@ class FaceModels:
         angle = float(
             np.degrees(np.arctan2(left_eye[1] - right_eye[1], left_eye[0] - right_eye[0]))
         )
-        height, width = canvas.shape[:2]
         turn = cv2.getRotationMatrix2D((cx, cy), angle, 1.0)
-        canvas = cv2.warpAffine(canvas, turn, (width, height), borderValue=0)
+        canvas = cv2.warpAffine(canvas, turn, (width, height), borderMode=cv2.BORDER_REPLICATE)
         pad = max(0, -left, -top, left + size - width, top + size - height)
         if pad:
-            canvas = cv2.copyMakeBorder(canvas, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
+            canvas = cv2.copyMakeBorder(canvas, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
         crop = canvas[top + pad : top + pad + size, left + pad : left + pad + size]
         return cv2.resize(crop, (PORTRAIT_SIZE, PORTRAIT_SIZE), interpolation=cv2.INTER_AREA)
 

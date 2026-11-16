@@ -2,3 +2,6 @@
 # X11 libraries; the Dockerfile swaps it for the headless build of the same version.
 mediapipe==1.2.3
 opencv-contrib-python-headless==5.0.0.93
+# HEIC/HEIF photos (iPhone, Instagram exports), which OpenCV cannot read.
+pillow==13.0.0
+pillow-heif==1.8.1
