@@ -164,8 +164,8 @@ export function Face({ speaking }: { speaking: boolean }) {
       },
       texture,
     );
-    ditto.mesh.position.copy(mesh.position);
-    head.add(ditto.mesh);
+    ditto.group.position.copy(mesh.position);
+    head.add(ditto.group);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
     // How much each point follows the jaw: everything below the lips, less towards the cheeks.
