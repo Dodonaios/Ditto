@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { type Footprint, type TwinInfo, getJson } from "./api";
+import { type FaceInfo, type Footprint, type PersonaResponse, type TwinInfo, getJson } from "./api";
 import { Build } from "./Build";
 import { DataView } from "./DataView";
 import { EvalView } from "./EvalView";
@@ -10,85 +10,207 @@ import { Twin } from "./Twin";
 type Step = "build" | "data" | "persona" | "twin" | "eval";
 
 const STEPS: { key: Step; label: string }[] = [
-  { key: "build", label: "0 Δημιουργία" },
-  { key: "data", label: "1 Δεδομένα" },
-  { key: "persona", label: "2 Persona Model" },
-  { key: "twin", label: "3 Twin" },
-  { key: "eval", label: "4 Αξιολόγηση" },
+  { key: "build", label: "Δημιουργία" },
+  { key: "data", label: "Δεδομένα" },
+  { key: "persona", label: "Persona Model" },
+  { key: "twin", label: "Twin" },
+  { key: "eval", label: "Πιστότητα" },
 ];
 
-type State =
-  | { kind: "loading" }
-  | { kind: "error" }
-  | { kind: "ok"; footprint: Footprint; twin: TwinInfo };
+// What the header and the person's card need, loaded once and again after a build.
+type Overview = {
+  footprint: Footprint;
+  twin: TwinInfo;
+  findings: number | null;
+  portrait: string | null;
+  evaluated: boolean;
+};
+
+type State = { kind: "loading" } | { kind: "error" } | { kind: "ok"; overview: Overview };
 
 function Logo() {
-  // The original and its copy.
+  // The original (sand) and its copy (violet).
   return (
-    <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true">
-      <circle cx="10" cy="11" r="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <circle
-        cx="20"
-        cy="11"
-        r="9"
-        fill="var(--accent-soft)"
-        stroke="var(--accent)"
-        strokeWidth="1.6"
-        fillOpacity="0.85"
-      />
+    <svg width="38" height="24" viewBox="0 0 38 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" fill="none" stroke="var(--sand)" strokeWidth="1.6" />
+      <circle cx="26" cy="12" r="10.5" fill="none" stroke="var(--violet)" strokeWidth="1.6" />
     </svg>
   );
 }
 
-// The story the page tells, left to right: raw data, what was learned, the twin that answers.
+async function optional<T>(url: string): Promise<T | null> {
+  try {
+    return await getJson<T>(url);
+  } catch {
+    return null;
+  }
+}
+
+async function loadOverview(): Promise<Overview> {
+  const [footprint, twin] = await Promise.all([
+    getJson<Footprint>("/api/footprint"),
+    getJson<TwinInfo>("/api/twin"),
+  ]);
+  const [persona, face, evaluation] = await Promise.all([
+    optional<PersonaResponse>("/api/persona"),
+    optional<FaceInfo>("/api/face"),
+    optional<{ available: boolean }>("/api/eval"),
+  ]);
+  const findings =
+    persona && persona.available
+      ? Object.values(persona.sections).reduce((sum, items) => sum + items.length, 0)
+      : null;
+  return {
+    footprint,
+    twin,
+    findings,
+    portrait: face && face.available ? face.portrait : null,
+    evaluated: Boolean(evaluation?.available),
+  };
+}
+
+function isDone(step: Step, overview: Overview): boolean {
+  switch (step) {
+    case "build":
+    case "data":
+      return overview.footprint.available;
+    case "persona":
+    case "twin":
+      return overview.twin.available;
+    case "eval":
+      return overview.evaluated;
+  }
+}
+
+function Stepper({ step, overview, onStep }: { step: Step; overview: Overview; onStep: (s: Step) => void }) {
+  return (
+    <nav className="stepper" aria-label="Βήματα">
+      {STEPS.map((item, index) => {
+        const done = isDone(item.key, overview);
+        const state = step === item.key ? "current" : done ? "done" : "";
+        return (
+          <span key={item.key} style={{ display: "contents" }}>
+            {index > 0 && <span className={`stepper-line ${done ? "done" : ""}`} />}
+            <button className={`stepper-item ${state}`} onClick={() => onStep(item.key)}>
+              <span className="stepper-dot">{done && step !== item.key ? "✓" : index}</span>
+              {item.label}
+            </button>
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+function day(iso: string | null): string {
+  if (!iso) return "άγνωστη ημερομηνία";
+  return new Date(iso).toLocaleDateString("el-GR", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// The person the twin copies: a card with its echo, as the copy beside the original.
+function Person({ overview }: { overview: Overview }) {
+  const { footprint, twin } = overview;
+  const sources = footprint.available
+    ? Object.values(footprint.sources).filter((counts) => Number(counts.kept ?? 0) > 0)
+    : [];
+  const messages = sources.reduce((sum, counts) => sum + Number(counts.messages ?? 0), 0);
+  const name = twin.available ? twin.subject.name : footprint.available ? footprint.subject ?? "—" : "—";
+  const demo = footprint.data_source === "demo";
+  return (
+    <section className="hero">
+      <div className="echo">
+        <div className="card">
+          <div className="person">
+            {overview.portrait ? (
+              <img className="portrait" src={overview.portrait} alt="" />
+            ) : (
+              <div className="portrait">{name === "—" ? "〃" : initials(name)}</div>
+            )}
+            <div>
+              <div className="person-name">
+                {name} <span className="mark">〃</span>
+              </div>
+              <div className="person-sub">
+                {twin.available ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}` : "Δεν υπάρχει ακόμα twin"}
+              </div>
+            </div>
+          </div>
+          <div className="figures">
+            <div>
+              <div className="figure-value">{messages || "—"}</div>
+              <div className="figure-name">μηνύματα</div>
+            </div>
+            <div>
+              <div className="figure-value">{sources.length || "—"}</div>
+              <div className="figure-name">πηγές</div>
+            </div>
+            <div>
+              <div className="figure-value">{overview.findings ?? "—"}</div>
+              <div className="figure-name">ευρήματα</div>
+            </div>
+            <div>
+              <div className="figure-value">{twin.available ? twin.memories : "—"}</div>
+              <div className="figure-name">αναμνήσεις</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="story">
+        <p>
+          {twin.available
+            ? "Ένα αντίγραφο, φτιαγμένο από τα δικά του μηνύματα, emails, έγγραφα και σημειώσεις. Απαντά, γράφει και αποφασίζει όπως εκείνος, και δείχνει γιατί."
+            : "Ένα twin φτιάχνεται από τα μηνύματα, τα emails, τα έγγραφα και τις σημειώσεις ενός ανθρώπου. Ξεκίνα από το βήμα 0."}
+        </p>
+        <p className="hint">
+          {demo
+            ? "Συνθετικό παράδειγμα: ο Άρης δεν υπάρχει. Τα ίδια βήματα τρέχουν σε πραγματικά δεδομένα, με τη συναίνεση όσων γράφουν."
+            : "Τα δικά σου δεδομένα, από τον φάκελο DATA_DIR, σε αυτόν τον υπολογιστή."}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+// The story the page tells, left to right: raw data, what was learned, the twin, how faithful it is.
 export function App() {
   const [step, setStep] = useState<Step>("data");
   const [state, setState] = useState<State>({ kind: "loading" });
 
   const load = useCallback(() => {
-    Promise.all([getJson<Footprint>("/api/footprint"), getJson<TwinInfo>("/api/twin")])
-      .then(([footprint, twin]) => setState({ kind: "ok", footprint, twin }))
+    loadOverview()
+      .then((overview) => setState({ kind: "ok", overview }))
       .catch(() => setState({ kind: "error" }));
   }, []);
   useEffect(load, [load]);
 
+  const demo = state.kind === "ok" && state.overview.footprint.data_source === "demo";
   return (
     <div className="page">
       <header className="topbar">
         <div className="brand">
           <Logo />
-          Ditto
+          <span className="brand-name">Ditto</span>
+          <span className="brand-tagline">ο ίδιος, ξανά</span>
         </div>
-        <nav className="steps">
-          {STEPS.map((item, index) => (
-            <span key={item.key} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              {index > 0 && <span className="step-arrow">›</span>}
-              <button
-                className={`step ${step === item.key ? "active" : ""}`}
-                onClick={() => setStep(item.key)}
-              >
-                {item.label}
-              </button>
-            </span>
-          ))}
-        </nav>
+        {state.kind === "ok" && (
+          <span className={`tag ${demo ? "warn" : "accent"}`}>{demo ? "Συνθετικό παράδειγμα" : "Δικά σου δεδομένα"}</span>
+        )}
       </header>
 
       {state.kind === "loading" && <p className="hint">Φόρτωση…</p>}
       {state.kind === "error" && <p className="notice">Το twin API δεν απαντά.</p>}
       {state.kind === "ok" && (
         <>
-          <div className="meta">
-            <span className={`tag ${state.footprint.data_source === "demo" ? "warn" : "accent"}`}>
-              {state.footprint.data_source === "demo" ? "Συνθετικό παράδειγμα" : "Δικά σου δεδομένα"}
-            </span>
-            {state.twin.available && (
-              <span>
-                AI αντίγραφο: {state.twin.subject.name}
-                {state.twin.snapshot ? ` · στιγμιότυπο ${state.twin.snapshot}` : ""}
-              </span>
-            )}
-          </div>
+          <Stepper step={step} overview={state.overview} onStep={setStep} />
+          <Person overview={state.overview} />
           {step === "build" && (
             <Build
               onFinished={(next) => {
@@ -97,9 +219,9 @@ export function App() {
               }}
             />
           )}
-          {step === "data" && <DataView footprint={state.footprint} />}
+          {step === "data" && <DataView footprint={state.overview.footprint} />}
           {step === "persona" && <Persona />}
-          {step === "twin" && <Twin info={state.twin} />}
+          {step === "twin" && <Twin info={state.overview.twin} portrait={state.overview.portrait} />}
           {step === "eval" && <EvalView />}
         </>
       )}
