@@ -25,5 +25,4 @@ venv
 
 # Δεν χρειάζονται μέσα στα images
 tests
-eval
 *.md

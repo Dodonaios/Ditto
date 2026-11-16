@@ -1,0 +1,277 @@
+"""Day 18: the replay test, its measures and judge, and the LoRA engine. No key, no GPU."""
+
+import io
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ditto_analyze import analyzer
+from ditto_dataset.__main__ import main as dataset_main
+from ditto_eval import judge, metrics, replay
+from ditto_eval.__main__ import main as eval_main
+from ditto_ingest.__main__ import main as ingest_main
+from ditto_schema import load_split
+from ditto_schema.io import read_messages
+from ditto_schema.persona import (
+    DecisionPattern,
+    KnowledgeItem,
+    PersonaSections,
+    Preference,
+    StyleProfile,
+)
+from ditto_schema.protocol import MESSAGE_BREAK
+from ditto_twin import engine, lora_engine
+
+REPO = Path(__file__).resolve().parent.parent
+PERSONA = REPO / "demo" / "persona"
+
+
+class FakeLLM:
+    """Persona Model, chat turns, baseline answers and verdicts, all canned."""
+
+    name = "fake:test"
+
+    def __init__(self):
+        self.calls: list[tuple[str, str]] = []
+
+    def structured(self, system, prompt, schema, effort="high"):
+        self.calls.append((system, prompt))
+        if schema is PersonaSections:
+            refs = re.findall(r"\[(m\d+)\]", prompt)[:2]
+            return PersonaSections(
+                knowledge=[KnowledgeItem(topic="x", statement="Γράφει backend.", evidence=refs)],
+                style=[
+                    StyleProfile(audience="everyone", summary="Σύντομα.", markers=[], evidence=refs)
+                ],
+                preferences=[Preference(statement="Το βαρετό κερδίζει.", evidence=refs)],
+                decision_patterns=[
+                    DecisionPattern(pattern="Πείραμα.", when="Αγορές.", evidence=refs)
+                ],
+            )
+        if schema is engine.TwinAnswer:
+            return engine.TwinAnswer(messages=["nai re", "ok"], persona_used=[], memories_used=[])
+        if schema is replay.PlainAnswer:
+            return replay.PlainAnswer(messages=["Ναι, φυσικά! Θα χαρώ πολύ."])
+        # The judge: prefer the candidate that repeats the real reply word for word.
+        real = prompt.split("The real reply:\n")[1].split("\n\nCandidate A:")[0]
+        first = prompt.split("Candidate A:\n")[1].split("\n\nCandidate B:")[0]
+        closer = "A" if first == real else "B"
+        scores = (5, 5, 2, 2) if closer == "A" else (2, 2, 5, 5)
+        return judge.Verdict(
+            meaning_a=scores[0],
+            style_a=scores[1],
+            meaning_b=scores[2],
+            style_b=scores[3],
+            closer=closer,
+        )
+
+    def text(self, system, prompt):
+        return "ok"
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch):
+    shutil.copytree(PERSONA / "raw", tmp_path / "raw")
+    shutil.copytree(PERSONA / "consent", tmp_path / "consent")
+    for folder in ("normalized", "split", "analysis", "datasets", "memory"):
+        (tmp_path / folder).mkdir()
+    monkeypatch.setenv("DITTO_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("DITTO_EMBEDDINGS", "off")
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("TWIN_MODEL_ENDPOINT", raising=False)
+    assert ingest_main(["run"]) == 0
+    assert dataset_main(["split"]) == 0
+    analyzer.run(tmp_path, FakeLLM())
+    return tmp_path
+
+
+# --- Measures -----------------------------------------------------------------
+
+
+def test_identical_answer_scores_one_everywhere():
+    reply = ["ela", "nai re", "kata tis 7"]
+
+    assert metrics.compare(reply, reply) == dict.fromkeys(metrics.MEASURES, 1.0)
+
+
+def test_measures_tell_the_person_from_an_assistant():
+    real = ["nai re", "kata tis 7"]
+    close = metrics.compare(["nai", "stis 7"], real)
+    far = metrics.compare(["Ναι, φυσικά! Θα είμαι εκεί στις επτά το απόγευμα."], real)
+
+    assert close["script"] == 1.0 and far["script"] == 0.0  # greeklish against Greek letters
+    assert close["bursts"] == 1.0 and far["bursts"] == 0.5
+    assert close["length"] > far["length"]
+    assert close["surface"] > far["surface"]  # capitals and a final full stop
+    assert metrics.compare([], real) == dict.fromkeys(metrics.MEASURES, 0.0)
+    assert metrics.average([close, far])["script"] == 0.5
+
+
+# --- Replay -------------------------------------------------------------------
+
+
+def test_cases_are_held_out_replies_of_the_subject(root):
+    split = load_split(root / "split")
+    messages = {m.id: m for m in read_messages(root / "normalized")}
+    cases = replay.build_cases(root)
+
+    assert len(cases) >= 10
+    for case in cases:
+        first = messages[case.id]
+        assert first.is_subject
+        assert not split.in_train(first.conversation_id, first.sequence)
+        assert case.context and case.reference
+        assert case.kind in ("dm", "group")
+
+
+def test_replay_scores_each_engine_and_the_judge_is_blind(root):
+    def perfect(case):
+        return [MESSAGE_BREAK.join(case.reference)]  # one text holding the whole burst
+
+    engines = {"perfect": perfect, "wordy": lambda case: ["Ναι, φυσικά! Θα χαρώ πολύ."]}
+    llm = FakeLLM()
+
+    report = replay.run(root, engines, judge_llm=llm, limit=8)
+
+    assert report["cases"] == 8
+    assert set(report["engines"]["perfect"]["measures"].values()) == {1.0}
+    assert report["engines"]["wordy"]["measures"]["words"] < 0.3
+    tally = report["judge"]["pairs"]["perfect vs wordy"]
+    assert tally == {"perfect": 8, "wordy": 0, "tie": 0, "failed": 0}
+    assert report["judge"]["engines"]["perfect"] == {"meaning": 5.0, "style": 5.0, "wins": 8}
+    assert report["judge"]["engines"]["wordy"]["style"] == 2.0
+    # Blind: the judge is never told which engine wrote which answer, and the order varies.
+    judged = [prompt for _system, prompt in llm.calls if "Candidate A:" in prompt]
+    assert len(judged) == 8 and not any("perfect" in p or "wordy" in p for p in judged)
+    first_is_real = [
+        p.split("Candidate A:\n")[1].split("\n\nCandidate B:")[0]
+        == p.split("The real reply:\n")[1].split("\n\nCandidate A:")[0]
+        for p in judged
+    ]
+    assert True in first_is_real and False in first_is_real
+
+    saved = json.loads((root / "eval" / "replay_report.json").read_text(encoding="utf-8"))
+    assert saved["rows"][0]["answers"]["perfect"] == saved["rows"][0]["reference"]
+    assert saved["rows"][0]["verdicts"] == {"perfect vs wordy": "perfect"}
+
+
+def test_a_failing_engine_does_not_stop_the_run(root):
+    def broken(case):
+        raise RuntimeError("model server down")
+
+    report = replay.run(root, {"broken": broken}, limit=3)
+
+    assert report["engines"]["broken"]["failed"] == 3
+    assert report["engines"]["broken"]["measures"]["script"] == 0.0
+    assert report["judge"] is None
+
+
+def test_twin_and_baseline_never_see_the_reply_they_are_tested_on(root):
+    state = engine.load_state(root, None)
+    llm = FakeLLM()
+    engines = {
+        "twin": replay.twin_engine(state, llm),
+        "baseline": replay.baseline_engine(state.participants, llm),
+    }
+
+    report = replay.run(root, engines)
+
+    assert (
+        report["engines"]["twin"]["measures"]["script"]
+        > report["engines"]["baseline"]["measures"]["script"]
+    )
+    # An earlier held-out reply may be part of a later case's conversation, but no engine
+    # is ever shown the reply it is being tested on.
+    checked = 0
+    for case in replay.build_cases(root):
+        before = len(llm.calls)
+        for answer in engines.values():
+            answer(case)
+        shown = "".join(system + prompt for system, prompt in llm.calls[before:])
+        for message in case.reference:
+            if len(message) > 25:
+                checked += 1
+                assert message not in shown
+    assert checked > 5
+
+
+def test_replay_command_needs_a_key(root, capsys):
+    assert eval_main(["replay"]) == 1
+    assert "LLM_API_KEY" in capsys.readouterr().out
+
+
+# --- LoRA engine --------------------------------------------------------------
+
+
+def test_lora_engine_sends_the_training_format_and_splits_the_burst(root, monkeypatch):
+    state = engine.load_state(root, None)
+    request = engine.ChatRequest(
+        interlocutor="myrto",
+        engine="lora",
+        history=[engine.Turn(role="them", text="ela"), engine.Turn(role="twin", text="pes")],
+        message="pame vrahos?",
+    )
+    sent = {}
+
+    def fake_urlopen(call, timeout):
+        sent["url"] = call.full_url
+        sent["body"] = json.loads(call.data)
+        reply = {"choices": [{"message": {"content": f"nai{MESSAGE_BREAK}kata tis 7"}}]}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://gpu-box:8001/v1/")
+    monkeypatch.setattr(lora_engine.urllib.request, "urlopen", fake_urlopen)
+
+    result = lora_engine.answer(state, request)
+
+    assert result["messages"] == ["nai", "kata tis 7"]
+    assert result["why"] is None and result["engine"] == lora_engine.NAME
+    assert sent["url"] == "http://gpu-box:8001/v1/chat/completions"
+    roles = [message["role"] for message in sent["body"]["messages"]]
+    assert roles == ["system", "user", "assistant", "user"]
+    assert sent["body"]["messages"][0]["content"].startswith(
+        "Είσαι: Άρης Δελής. Μιλάς με: Μυρτώ Σαρρή."
+    )
+    assert sent["body"]["messages"][-1]["content"] == "pame vrahos?"
+
+
+def test_chat_api_switches_engines(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    assert client.get("/twin").json()["lora"] is None
+    body = client.post("/chat", json={"engine": "lora", "message": "ela"}).json()
+    assert body == {"available": False, "reason": "no_model_server"}
+
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://127.0.0.1:9/v1")
+    assert client.get("/twin").json()["lora"] == lora_engine.NAME
+    body = client.post("/chat", json={"engine": "lora", "message": "ela"}).json()
+    assert body["reason"] == "model_server_error"  # nothing listens there
+
+
+# --- API ----------------------------------------------------------------------
+
+
+def test_eval_api_serves_the_report_and_the_demo_copy(root, tmp_path, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    monkeypatch.setenv("DITTO_PRECOMPUTED_EVAL", str(tmp_path / "nothing"))
+    assert client.get("/eval").json() == {"available": False}
+
+    prebuilt = tmp_path / "prebuilt"
+    prebuilt.mkdir()
+    (prebuilt / "replay_report.json").write_text('{"cases": 7}', encoding="utf-8")
+    monkeypatch.setenv("DITTO_PRECOMPUTED_EVAL", str(prebuilt))
+    assert client.get("/eval").json() == {"available": True, "cases": 7}
+
+    # Own data never falls back to the synthetic persona's report.
+    monkeypatch.setenv("DITTO_DATA_SOURCE", "own")
+    assert client.get("/eval").json() == {"available": False}
+
+    replay.run(root, {"same": lambda case: case.reference}, limit=2)
+    assert client.get("/eval").json()["cases"] == 2
