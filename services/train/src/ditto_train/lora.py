@@ -45,9 +45,19 @@ def to_chat(example: dict) -> tuple[list[dict[str, str]], str] | None:
     return messages, example["reply"]
 
 
+def prompt_text(tokenizer, messages: list[dict[str, str]]) -> str:
+    """The chat as the model sees it, up to where its answer starts.
+
+    Rendered as text and tokenized separately: with tokenize=True, transformers 4
+    returns a list of ids and transformers 5 a dict, and this way works with both.
+    """
+    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+
+
 def encode(tokenizer, messages: list[dict[str, str]], reply: str, max_length: int) -> dict:
     """Token ids, with labels only on the reply. Too long: the oldest context is cut."""
-    prompt = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True)
+    # The template already holds the start-of-text token: none is added here.
+    prompt = tokenizer(prompt_text(tokenizer, messages), add_special_tokens=False)["input_ids"]
     answer = tokenizer(reply + tokenizer.eos_token, add_special_tokens=False)["input_ids"]
     answer = answer[: max_length // 2]
     room = max_length - len(answer)
@@ -62,17 +72,29 @@ def encode(tokenizer, messages: list[dict[str, str]], reply: str, max_length: in
     }
 
 
+def load_base_model(base_model: str):
+    """The base model in 4 bits, with the layers that stay unquantized in bf16."""
+    import torch
+    from transformers import AutoModelForCausalLM, BitsAndBytesConfig
+
+    return AutoModelForCausalLM.from_pretrained(
+        base_model,
+        dtype=torch.bfloat16,
+        quantization_config=BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        ),
+        device_map="auto",
+    )
+
+
 def train(root: Path) -> dict:
     """Train the adapter and save it under root/models/lora_v0. Returns a small report."""
     import torch
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-    from transformers import (
-        AutoModelForCausalLM,
-        AutoTokenizer,
-        BitsAndBytesConfig,
-        Trainer,
-        TrainingArguments,
-    )
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoTokenizer, Trainer, TrainingArguments
 
     base_model = setting("BASE_MODEL", DEFAULT_BASE_MODEL)
     max_length = int(setting("TRAIN_MAX_LENGTH", "768"))
@@ -88,18 +110,15 @@ def train(root: Path) -> dict:
         raise ValueError("The dialog dataset is empty: run the dataset build step first.")
     rows = [encode(tokenizer, messages, reply, max_length) for messages, reply in chats]
 
-    model = AutoModelForCausalLM.from_pretrained(
-        base_model,
-        quantization_config=BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
-        ),
-        device_map="auto",
-    )
+    model = load_base_model(base_model)
     model.config.use_cache = False
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    # Not peft's prepare_model_for_kbit_training: it turns the embeddings and the output
+    # layer into 32 bits. With Krikri's large vocabulary that alone is about 4.9 GB, and
+    # the model no longer fits in 8 GB. They stay in bf16 and frozen; only the adapter learns.
+    for param in model.parameters():
+        param.requires_grad = False
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.enable_input_require_grads()
     model = get_peft_model(
         model,
         LoraConfig(

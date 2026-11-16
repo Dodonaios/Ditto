@@ -1,8 +1,10 @@
 # Only for the GPU image (Dockerfile.gpu). The light image and the tests need none of these.
-torch>=2.4
-transformers>=4.46
-peft>=0.13
-bitsandbytes>=0.44
-accelerate>=1.0
+# Pinned to one set that works together. Without pins the build picked up transformers 5,
+# which changed what apply_chat_template returns. torch 2.8 brings CUDA 12.8 (RTX 30xx and newer).
+torch==2.8.0
+transformers==4.57.1
+peft==0.17.1
+bitsandbytes==0.48.1
+accelerate==1.10.1
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
