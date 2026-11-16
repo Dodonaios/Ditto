@@ -431,6 +431,38 @@ details.evidence > summary {
   cursor: default;
 }
 
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* The 3D face: on dark, so the edges of the mask fade into the background. */
+.face {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #3a3f52 0%, #16181f 72%);
+}
+
+.face-canvas {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.face-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
 .why {
   border-left: 3px solid var(--accent);
   padding: 2px 0 2px 14px;

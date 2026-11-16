@@ -10,6 +10,7 @@ import {
   type Why,
   postJson,
 } from "./api";
+import { Face } from "./Face";
 
 type Mode = "chat" | "decision";
 type EngineKey = "llm" | "lora";
@@ -109,6 +110,7 @@ export function Twin({ info }: { info: TwinInfo }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -161,6 +163,8 @@ export function Twin({ info }: { info: TwinInfo }) {
       setWhys((list) => [...list, response.why]);
       setSelected(answer);
       // The messages of a burst arrive one after the other, as when a person types them.
+      // The face speaks for as long as they keep coming.
+      setSpeaking(true);
       for (const text of response.messages) {
         await sleep(Math.min(1400, 350 + text.length * 22));
         setBubbles((list) => [...list, { role: "twin", text, answer }]);
@@ -168,6 +172,7 @@ export function Twin({ info }: { info: TwinInfo }) {
     } catch {
       setProblem(REASONS.llm_error);
     } finally {
+      setSpeaking(false);
       setBusy(false);
     }
   }
@@ -275,7 +280,10 @@ export function Twin({ info }: { info: TwinInfo }) {
           </form>
         </section>
 
-        <WhyPanel why={selected === null ? undefined : whys[selected]} />
+        <div className="side">
+          <Face speaking={speaking} />
+          <WhyPanel why={selected === null ? undefined : whys[selected]} />
+        </div>
       </div>
       <p className="hint" style={{ marginTop: 12 }}>
         Μνήμη: {info.memories} αναμνήσεις, αναζήτηση{" "}
