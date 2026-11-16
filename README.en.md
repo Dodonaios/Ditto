@@ -166,7 +166,7 @@ What has and has not been verified, as of 16 November 2026:
    | `email/` | The `.mbox` from Google Takeout |
    | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
    | `notes/` | `.txt`, `.md` |
-   | `instagram/`, `facebook/` | The export as unzipped. Only the `face` step takes photos from it. Profile photos are the ones in a folder with "profile" in its name. |
+   | `instagram/`, `facebook/` | The export as unzipped. Only the `face` step takes photos from it, and it reads `.heic` too. On Instagram, profile photos are the ones listed in `your_instagram_activity/media/profile_photos.json`; elsewhere, the ones in a folder with "profile" in its name. Keep only the `media/` and `your_instagram_activity/media/` folders: the others hold account details and other people's messages. |
 
    If the name of a document or note starts with a date (`2026-03-14 Title.md`), that is taken as its date.
 
