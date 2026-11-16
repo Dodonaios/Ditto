@@ -1,22 +1,20 @@
-"""Where the builder reads and writes.
+"""Where the builder reads and writes: the workspace the page shows (ditto_schema.workspace).
 
-There is one workspace, and it is the one the twin shows:
+- **demo**: the synthetic persona. Its raw exports and consent list come from the repo,
+  read-only, and are copied into its workspace (`.demo-out`) before each build. Nothing can
+  be uploaded there.
+- **own**: your own data, outside the repo: a Docker volume, or the DATA_DIR folder when it is
+  set. Exports are uploaded into its `raw/`, the consent list goes to its `consent/`.
 
-- **demo** (no DATA_DIR): the synthetic persona. Its raw exports and consent list
-  come from the repo, read-only; everything built goes to `.demo-out`. Nothing
-  can be uploaded, because real data must never land inside the repo folder.
-- **own** (DATA_DIR set): the person's own folder, outside the repo. Exports are
-  uploaded into its `raw/`, and the consent list is written to its `consent/`.
-
-The pipeline steps expect one data root with fixed folder names. For the
-synthetic persona its raw exports (small, invented) are copied into the
-workspace before each build, so the data root is the workspace in both modes.
+Either way the pipeline steps get one data root with the usual folder names.
 """
 
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+
+from ditto_schema import workspace
 
 # Folders the steps read or write under a data root.
 FOLDERS = ("raw", "consent", "normalized", "split", "analysis", "datasets", "face")
@@ -30,7 +28,7 @@ class Workspace:
 
     @property
     def can_upload(self) -> bool:
-        return self.mode == "own"
+        return self.mode == workspace.OWN
 
     @property
     def raw(self) -> Path:
@@ -41,18 +39,36 @@ class Workspace:
     def demo_consent(self) -> Path | None:
         return self.demo / "consent" if self.demo is not None else None
 
-    def root(self) -> Path:
-        """The data root, ready for a build. Called only by a job, never while one runs."""
+    def prepare(self) -> None:
+        """The folders, made once."""
         for name in FOLDERS:
             (self.work / name).mkdir(parents=True, exist_ok=True)
+
+    def root(self) -> Path:
+        """The data root, ready for a build. Called only by a job, never while one runs."""
+        self.prepare()
         if self.demo is not None:
             shutil.rmtree(self.work / "raw")
             shutil.copytree(self.demo / "raw", self.work / "raw")
         return self.work
 
 
+def own_is_folder() -> bool:
+    """True when your data lives in your own DATA_DIR folder rather than in the Docker volume."""
+    return bool(os.environ.get("DITTO_OWN_IS_FOLDER"))
+
+
 def current() -> Workspace:
-    work = Path(os.environ.get("DITTO_BUILD_WORK", "/work"))
-    if os.environ.get("DITTO_DATA_SOURCE"):
-        return Workspace("own", work, None)
-    return Workspace("demo", work, Path(os.environ.get("DITTO_BUILD_DEMO", "/demo")))
+    if workspace.active() == workspace.OWN:
+        return Workspace(workspace.OWN, workspace.own_root(), None)
+    demo = Path(os.environ.get("DITTO_BUILD_DEMO", "/demo"))
+    return Workspace(workspace.DEMO, workspace.demo_root(), demo)
+
+
+def forget_own() -> None:
+    """Delete everything of your own data: exports, consent list, everything built from them.
+    Only for the Docker volume; a DATA_DIR folder is the person's own to manage."""
+    folder = workspace.own_root()
+    if folder.is_dir():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True, exist_ok=True)

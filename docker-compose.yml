@@ -26,8 +26,10 @@ services:
     ports:
       - "127.0.0.1:${TWIN_PORT:-8000}:8000"
     environment:
-      # "own" όταν το .env ορίζει DATA_DIR, αλλιώς κενό: το συνθετικό παράδειγμα.
-      DITTO_DATA_SOURCE: ${DATA_DIR:+own}
+      # Ποια δεδομένα δείχνει η σελίδα το διαλέγεις πάνω της (Άρης ή δικό σου twin), χωρίς restart.
+      # Με DATA_DIR στο .env, τα δικά σου δεδομένα είναι ο φάκελός σου και ξεκινά με αυτά.
+      DITTO_OWN_IS_FOLDER: ${DATA_DIR:+yes}
+      SUBJECT_ID: ${SUBJECT_ID:-subject_01}
       TWIN_EFFORT: ${TWIN_EFFORT:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
@@ -36,15 +38,14 @@ services:
       TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
       TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
     volumes:
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/eval:/data/eval:ro
+      # Και οι δύο χώροι, μόνο για ανάγνωση: ο Άρης (.demo-out) και τα δικά σου δεδομένα
+      # (ο φάκελος DATA_DIR, ή αλλιώς το volume own-data, πάντα εκτός repo).
+      - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root:ro
+      - ${DATA_DIR:-own-data}:/own-root:ro
+      - state:/state:ro
       - ./demo/persona/eval:/precomputed-eval:ro
-      # Το ευρετήριο της μνήμης: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται σε κάθε εκκίνηση.
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/memory:/data/memory
-      # Το πορτρέτο και τα σημεία του προσώπου, για το 3D πρόσωπο της σελίδας.
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/face:/data/face:ro
+      # Το ευρετήριο της μνήμης, ανά χώρο: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται.
+      - memory:/memory
     depends_on:
       demo-analyze:
         condition: service_completed_successfully
@@ -81,12 +82,16 @@ services:
       context: .
       dockerfile: services/builder/Dockerfile
     environment:
-      DITTO_DATA_SOURCE: ${DATA_DIR:+own}
+      DITTO_OWN_IS_FOLDER: ${DATA_DIR:+yes}
+      SUBJECT_ID: ${SUBJECT_ID:-subject_01}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
     volumes:
-      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}:/work
+      # Ο μόνος που γράφει στα δικά σου δεδομένα: όταν ανεβάζεις exports και χτίζεις.
+      - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root
+      - ${DATA_DIR:-own-data}:/own-root
+      - state:/state
       - ./demo/persona:/demo:ro
     depends_on:
       demo-analyze:
@@ -287,3 +292,9 @@ services:
 
 volumes:
   hf-cache:
+  # Τα δικά σου δεδομένα όταν δεν ορίζεις DATA_DIR: εκτός repo, μέχρι να τα σβήσεις από τη σελίδα
+  # ή με docker volume rm ditto_own-data.
+  own-data:
+  # Ποιον χώρο δείχνει η σελίδα, και το ευρετήριο της μνήμης του twin.
+  state:
+  memory:

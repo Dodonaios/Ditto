@@ -8,6 +8,9 @@
     GET  /estimate   what the analysis would cost, before it runs
     POST /analyze    the analysis (calls the LLM, costs money)
     GET  /status     the current or last job
+    GET  /workspace  which data the page shows, and whether you have any of your own
+    POST /workspace  switch between the synthetic persona and your own data
+    POST /own/forget delete all your own data (the Docker volume only)
 
 It listens only inside the compose network; the web server forwards to it.
 """
@@ -21,6 +24,7 @@ from pydantic import BaseModel
 import ditto_llm
 from ditto_ingest.people import PEOPLE_FILE, People
 from ditto_ingest.scan import scan
+from ditto_schema import workspace as active_workspace
 from ditto_schema.io import CONVERSATIONS_FILE
 
 from . import __version__, consent, uploads, workspace
@@ -57,6 +61,7 @@ def info() -> dict:
     space = workspace.current()
     return {
         "mode": space.mode,
+        "storage": "folder" if workspace.own_is_folder() else "volume",
         "can_upload": space.can_upload,
         "raw": uploads.inventory(space.raw) if space.raw.is_dir() else {},
         "consent_saved": (space.work / "consent" / PEOPLE_FILE).is_file(),
@@ -181,3 +186,52 @@ def analyze() -> dict:
 @app.get("/status")
 def status() -> dict:
     return jobs.status()
+
+
+def _own_has_data() -> bool:
+    own = active_workspace.own_root()
+    raw = own / "raw"
+    uploaded = raw.is_dir() and any(raw.iterdir())
+    return uploaded or (own / "normalized" / CONVERSATIONS_FILE).is_file()
+
+
+@app.get("/workspace")
+def get_workspace() -> dict:
+    return {
+        "active": active_workspace.active(),
+        "own_has_data": _own_has_data(),
+        "storage": "folder" if workspace.own_is_folder() else "volume",
+    }
+
+
+class WorkspaceRequest(BaseModel):
+    active: str
+
+
+@app.post("/workspace")
+def set_workspace(request: WorkspaceRequest) -> dict:
+    if jobs.status()["running"]:
+        raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
+    try:
+        active_workspace.set_active(request.active)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    workspace.current().prepare()
+    return get_workspace()
+
+
+class ForgetRequest(BaseModel):
+    confirm: bool = False
+
+
+@app.post("/own/forget")
+def forget(request: ForgetRequest) -> dict:
+    """Delete all your own data. Only the Docker volume: a DATA_DIR folder is yours to manage."""
+    if not request.confirm:
+        raise HTTPException(400, "Χρειάζεται επιβεβαίωση.")
+    if workspace.own_is_folder():
+        raise HTTPException(403, "Τα δεδομένα σου είναι στον φάκελο DATA_DIR: σβήσ' τα από εκεί.")
+    if jobs.status()["running"]:
+        raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
+    workspace.forget_own()
+    return get_workspace()
