@@ -48,7 +48,7 @@ The page follows the path from raw data to answers, in four steps.
 |---|---|---|
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 Persona Model | What the system learned about the person: knowledge, style per audience, preferences, decision patterns. Every line opens to show the messages that support it | To build it |
-| 3 Twin | Chat with the twin, and a "decision" mode. Next to it, the "why it answered this way" panel | Yes |
+| 3 Twin | Chat with the twin, and a "decision" mode. Next to it, its 3D face and the "why it answered this way" panel | For the chat |
 | 4 Evaluation (Αξιολόγηση) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
 
 ## Key features
@@ -62,6 +62,7 @@ The page follows the path from raw data to answers, in four steps.
 - **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
 - **Two engines.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs.
+- **A face from the socials.** The system finds the person in the photos of their exports, starting from their profile photos, and picks the best portrait. On the page it becomes a 3D face that blinks and speaks while the messages arrive. It is always labelled "AI twin".
 - **Measurable fidelity.** A replay test on replies the system has never seen, with a baseline and a blind judge.
 
 ## Architecture
@@ -84,7 +85,9 @@ flowchart LR
   E --> H[twin API]
   M --> H
   G -.->|second engine| H
-  H --> W[web<br/>chat + why]
+  H --> W[web<br/>chat + why<br/>+ 3D face]
+  A -.->|photos| P[face<br/>portrait +<br/>face points]
+  P --> H
   X --> K[eval<br/>replay, baseline,<br/>blind judge]
   H --> K
 ```
@@ -95,6 +98,7 @@ flowchart LR
 | `dataset` | Defines the split and builds the dialog dataset for the LoRA |
 | `analyze` | Builds the Persona Model with an LLM, from the train part only |
 | `train` | Trains the LoRA and serves Krikri (only on a machine with a GPU) |
+| `face` | Finds the person in their photos and keeps only their portrait, with the 478 points of the face |
 | `twin` | The twin API: memory, engines, the "why" |
 | `eval` | The replay test. The only step that reads the held-out part |
 | `web` | The interface, in React |
@@ -130,6 +134,7 @@ For every reply of the person that was set aside, each engine is given the conve
 - Each subject has a consent list. Anyone who is not on it has not consented, and every conversation they write in is refused whole.
 - Each container sees only the folders it needs. Raw data is read-only everywhere.
 - Pipeline steps print counts only, never names or text.
+- Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
 - A person always starts the pipeline on real data.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
@@ -138,9 +143,9 @@ For every reply of the person that was set aside, each engine is given the conve
 
 What has and has not been verified, as of 16 November 2026:
 
-- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, and 107 automated tests.
-- **Not yet with a real LLM:** the analysis, the chat and the replay test have run only with a fake LLM in tests. This is why the repository does not yet include Aris's Persona Model or evaluation results.
-- **Not yet on a GPU:** the LoRA training and the model server have not run on a real card.
+- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, and 129 automated tests.
+- **On a GPU:** Aris's LoRA v0 trained on an RTX 3060 Ti with 8 GB (132 examples, 3 epochs).
+- **With a real LLM:** Aris's analysis ran with `gpt-6-luna`. The resulting Persona Model and the replay test results are not in the repository yet.
 - **Not yet on real exports:** the connectors have been tried only on our own samples.
 
 ## With your own data
@@ -161,6 +166,7 @@ What has and has not been verified, as of 16 November 2026:
    | `email/` | The `.mbox` from Google Takeout |
    | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
    | `notes/` | `.txt`, `.md` |
+   | `instagram/`, `facebook/` | The export as unzipped. Only the `face` step takes photos from it. Profile photos are the ones in a folder with "profile" in its name. |
 
    If the name of a document or note starts with a date (`2026-03-14 Title.md`), that is taken as its date.
 
@@ -178,6 +184,10 @@ What has and has not been verified, as of 16 November 2026:
 
    ```bash
    docker compose run --rm analyze run
+   ```
+
+   ```bash
+   docker compose run --rm face run
    ```
 
    ```bash
@@ -261,6 +271,7 @@ The full rules are in section 8 of [PLAN.md](./PLAN.md) (in Greek). In short:
   ├── split/        # train and held-out
   ├── analysis/     # the Persona Model: mind_snapshot.json, behavior_architecture.md
   ├── memory/       # the index of the twin's memory
+  ├── face/         # the portrait and the points of the face
   ├── eval/         # the results of the replay test
   ├── datasets/     # the training data
   └── models/       # the LoRA
@@ -308,7 +319,7 @@ scripts/      # helper scripts
 With Python 3.12 or newer:
 
 ```bash
-pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/twin -e eval
+pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/face -e services/twin -e eval
 ```
 
 ```bash
