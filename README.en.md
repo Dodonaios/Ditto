@@ -6,6 +6,8 @@ Ditto builds a digital twin of a person from their own digital footprint: chats,
 
 The repository includes an invented person, Aris, so the whole system runs without real data and without keys. Aris writes in Greek and in "greeklish" (Greek typed in Latin letters), as many Greek speakers do in chats. The interface is in Greek.
 
+**The name.** From Ditto, the Pokémon that takes the shape of whoever it sees, and from the ditto mark 〃, which in a list means "the same as above". On the page Ditto appears when the twin opens and transforms into the person's face. It is a fan homage, drawn by us; it is not affiliated with Nintendo, Creatures, GAME FREAK or The Pokémon Company, who own the rights to Pokémon.
+
 ## Quick start
 
 You need only [Git](https://git-scm.com/) and [Docker](https://www.docker.com/products/docker-desktop/). Python and Node run inside the containers.
