@@ -62,6 +62,11 @@ export type TwinInfo =
       lora: string | null;
     };
 
+// The person's portrait and the points of their face: x, y in 0..1 of the portrait, z depth.
+export type FaceInfo =
+  | { available: false }
+  | { available: true; portrait: string; size: number; landmarks: [number, number, number][] };
+
 export type Why = {
   persona: { id: string; section: SectionKey; text: string }[];
   memories: {

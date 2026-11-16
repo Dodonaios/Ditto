@@ -31,7 +31,7 @@ jobs:
         run: >
           pip install -r requirements-dev.txt
           ./shared/schema ./shared/llm
-          ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/twin ./eval
+          ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/face ./services/twin ./eval
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
@@ -87,7 +87,7 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-connrefused http://localhost:5173/api/health
       - name: Τα βήματα της pipeline βλέπουν τους φακέλους τους
         run: |
-          for service in ingest dataset analyze train; do
+          for service in ingest dataset analyze train face; do
             docker compose run --rm "$service" check
           done
       - name: Logs

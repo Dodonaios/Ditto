@@ -1,4 +1,4 @@
-"""Twin API: health, the footprint, the Persona Model, and the twin itself."""
+"""Twin API: health, the footprint, the Persona Model, the twin itself, and its face."""
 
 import json
 import os
@@ -6,7 +6,8 @@ import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from fastapi.responses import FileResponse
 
 import ditto_llm
 from ditto_schema import SCHEMA_VERSION, load_split
@@ -175,6 +176,25 @@ def chat(request: ChatRequest) -> dict:
         return answer(state, llm, request)
     except ditto_llm.LLMError as error:
         return {"available": False, "reason": "llm_error", "detail": str(error)}
+
+
+@app.get("/face")
+def face() -> dict:
+    """The points of the person's face, for the 3D face beside the chat."""
+    mesh = data_root() / "face" / "face_mesh.json"
+    if not mesh.is_file() or not (data_root() / "face" / "portrait.jpg").is_file():
+        return {"available": False}
+    points = json.loads(mesh.read_text(encoding="utf-8"))
+    return {"available": True, "portrait": "/api/face/portrait.jpg", **points}
+
+
+@app.get("/face/portrait.jpg", response_model=None)
+def face_portrait() -> FileResponse | Response:
+    portrait = data_root() / "face" / "portrait.jpg"
+    if not portrait.is_file():
+        return Response(status_code=404)
+    # The portrait is the person's own; it is served only to the page, never cached elsewhere.
+    return FileResponse(portrait, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/eval")

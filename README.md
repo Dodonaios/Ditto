@@ -48,7 +48,7 @@ docker compose run --rm demo-analyze run
 |---|---|---|
 | 1 Δεδομένα | Τι μπήκε από κάθε πηγή, τι απορρίφθηκε επειδή κάποιος δεν είχε συναινέσει, και τι κρατήθηκε στην άκρη για την αξιολόγηση | Όχι |
 | 2 Persona Model | Τι έμαθε το σύστημα για τον άνθρωπο: γνώση, ύφος ανά συνομιλητή, προτιμήσεις, μοτίβα αποφάσεων. Κάθε γραμμή ανοίγει και δείχνει τα μηνύματα που τη στηρίζουν | Για να παραχθεί |
-| 3 Twin | Chat με το αντίγραφο και λειτουργία «απόφαση». Δίπλα, το πλαίσιο «Γιατί απάντησε έτσι» | Ναι |
+| 3 Twin | Chat με το αντίγραφο και λειτουργία «απόφαση». Δίπλα, το 3D πρόσωπό του και το πλαίσιο «Γιατί απάντησε έτσι» | Για το chat |
 | 4 Αξιολόγηση | Πόσο μοιάζουν οι απαντήσεις του twin με όσα έγραψε πραγματικά ο άνθρωπος, απέναντι σε ένα baseline | Για να τρέξει |
 
 ## Βασικά χαρακτηριστικά
@@ -62,6 +62,7 @@ docker compose run --rm demo-analyze run
 - **Εξηγεί γιατί.** Κάθε απάντηση δείχνει ποια στοιχεία του Persona Model εφαρμόστηκαν και ποιες αναμνήσεις ανακλήθηκαν. Μέσα στη συζήτηση το twin δεν παραπέμπει ποτέ σε πηγές.
 - **Μνήμη που καταλαβαίνει greeklish.** Η αναζήτηση ταιριάζει το «τηλέφωνα» με το «thlefwna».
 - **Δύο μηχανές.** Ένα μεγάλο LLM πάνω στο Persona Model και στη μνήμη, και το ελληνικό Llama-Krikri-8B με LoRA εκπαιδευμένο στους διαλόγους του ανθρώπου.
+- **Πρόσωπο από τα socials.** Το σύστημα βρίσκει τον άνθρωπο στις φωτογραφίες των exports του, με αφετηρία τις φωτογραφίες προφίλ, και διαλέγει το καλύτερο πορτρέτο. Στη σελίδα γίνεται 3D πρόσωπο που ανοιγοκλείνει τα μάτια και μιλάει όσο έρχονται τα μηνύματα. Έχει πάντα σήμανση «AI twin».
 - **Μετρήσιμη πιστότητα.** Replay test σε απαντήσεις που το σύστημα δεν είδε ποτέ, με baseline και τυφλό κριτή.
 
 ## Αρχιτεκτονική
@@ -84,7 +85,9 @@ flowchart LR
   E --> H[twin API]
   M --> H
   G -.->|δεύτερη μηχανή| H
-  H --> W[web<br/>chat + «γιατί»]
+  H --> W[web<br/>chat + «γιατί»<br/>+ 3D πρόσωπο]
+  A -.->|φωτογραφίες| P[face<br/>πορτρέτο +<br/>σημεία προσώπου]
+  P --> H
   X --> K[eval<br/>replay, baseline,<br/>τυφλός κριτής]
   H --> K
 ```
@@ -95,6 +98,7 @@ flowchart LR
 | `dataset` | Ορίζει το split και φτιάχνει το dataset διαλόγων για το LoRA |
 | `analyze` | Βγάζει το Persona Model με LLM, μόνο από το train μέρος |
 | `train` | Εκπαιδεύει το LoRA και σερβίρει το Krikri (μόνο σε μηχάνημα με GPU) |
+| `face` | Βρίσκει τον άνθρωπο στις φωτογραφίες του και κρατά μόνο το πορτρέτο του, με τα 478 σημεία του προσώπου |
 | `twin` | Το twin API: μνήμη, μηχανές, «γιατί» |
 | `eval` | Το replay test. Το μόνο βήμα που διαβάζει το held-out μέρος |
 | `web` | Η διεπαφή, σε React |
@@ -130,6 +134,7 @@ flowchart LR
 - Κάθε παράδειγμα έχει λίστα συναίνεσης. Όποιος λείπει από τη λίστα δεν έχει συναινέσει, και κάθε συζήτηση όπου γράφει απορρίπτεται ολόκληρη.
 - Κάθε container βλέπει μόνο τους φακέλους που χρειάζεται. Τα ωμά δεδομένα είναι παντού μόνο για ανάγνωση.
 - Τα βήματα της pipeline τυπώνουν μόνο μετρήσεις, ποτέ ονόματα ή κείμενο.
+- Στις φωτογραφίες εμφανίζονται και άλλοι. Το βήμα `face` τρέχει τοπικά και δεν γράφει πουθενά τα πρόσωπά τους, ούτε ως εικόνα ούτε ως αριθμούς. Στο πορτρέτο που κρατά, όποιο άλλο πρόσωπο πέφτει μέσα στο κάδρο μαυρίζεται.
 - Στα αιτήματα προς την OpenAI ζητάμε να μην αποθηκευτεί η συνομιλία στους servers της (`store=false`).
 - Την pipeline σε πραγματικά δεδομένα την ξεκινά πάντα άνθρωπος.
 - Το twin λέει ότι είναι AI αντίγραφο όταν το ρωτήσουν ειλικρινά, και η σελίδα το γράφει πάντα, μαζί με την ημερομηνία του στιγμιότυπου.
@@ -138,9 +143,9 @@ flowchart LR
 
 Τι έχει ελεγχθεί και τι όχι, μέχρι τις 16/11/2026:
 
-- **Ελεγμένα:** το `docker compose up --build` σε καθαρό clone (και στο CI, σε Linux), το ingest και το split στο συνθετικό παράδειγμα, η μνήμη, και 107 αυτόματα tests.
-- **Όχι ακόμα με πραγματικό LLM:** η ανάλυση, το chat και το replay test έχουν τρέξει μόνο με ψεύτικο LLM στα tests. Γι' αυτό το repo δεν περιέχει ακόμα το Persona Model και τα αποτελέσματα αξιολόγησης του Άρη.
-- **Όχι ακόμα σε GPU:** το training του LoRA και ο model server δεν έχουν τρέξει σε πραγματική κάρτα.
+- **Ελεγμένα:** το `docker compose up --build` σε καθαρό clone (και στο CI, σε Linux), το ingest και το split στο συνθετικό παράδειγμα, η μνήμη, το βήμα `face` και το 3D πρόσωπο στις φωτογραφίες του Άρη, και 129 αυτόματα tests.
+- **Σε GPU:** το training του LoRA v0 του Άρη έτρεξε σε RTX 3060 Ti 8 GB (132 παραδείγματα, 3 εποχές).
+- **Με πραγματικό LLM:** η ανάλυση του Άρη έτρεξε με το `gpt-6-luna`. Το Persona Model που βγήκε και τα αποτελέσματα του replay test δεν είναι ακόμα στο repo.
 - **Όχι ακόμα σε πραγματικά exports:** οι connectors έχουν δοκιμαστεί μόνο σε δικά μας δείγματα.
 
 ## Με δικά σου δεδομένα
@@ -161,6 +166,7 @@ flowchart LR
    | `email/` | Το `.mbox` από το Google Takeout |
    | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
    | `notes/` | `.txt`, `.md` |
+   | `instagram/`, `facebook/` | Το export όπως αποσυμπιέζεται. Από εκεί παίρνει φωτογραφίες μόνο το βήμα `face`. Φωτογραφίες προφίλ είναι όσες βρίσκονται σε φάκελο με «profile» στο όνομα. |
 
    Αν το όνομα ενός εγγράφου ή μιας σημείωσης ξεκινά με ημερομηνία (`2026-03-14 Τίτλος.md`), αυτή μετράει ως ημερομηνία του.
 
@@ -178,6 +184,10 @@ flowchart LR
 
    ```bash
    docker compose run --rm analyze run
+   ```
+
+   ```bash
+   docker compose run --rm face run
    ```
 
    ```bash
@@ -205,7 +215,8 @@ docker compose --env-file .env.example up --build
 | Dataset διαλόγων για το LoRA | `docker compose run --rm dataset build` |
 | Training του LoRA v0 (μόνο σε μηχάνημα με GPU NVIDIA) | `docker compose --profile lora run --rm train-lora` |
 | Model server για το LoRA (στο ίδιο μηχάνημα) | `docker compose --profile lora up lora-server` |
-| Έλεγχος ότι ένα βήμα βλέπει τους φακέλους του | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`) |
+| Πορτρέτο και σημεία προσώπου από τις φωτογραφίες σου | `docker compose run --rm face run` |
+| Έλεγχος ότι ένα βήμα βλέπει τους φακέλους του | `docker compose run --rm ingest check` (το ίδιο για `dataset`, `analyze`, `train`, `face`) |
 | Δομή των exports σου, χωρίς το περιεχόμενό τους | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
 | Έλεγχος ότι δεν μπήκαν δεδομένα ή κλειδιά στο git | `python scripts/check_forbidden_files.py` |
 
@@ -261,6 +272,7 @@ docker compose --env-file .env.example up --build
   ├── split/        # train και held-out
   ├── analysis/     # το Persona Model: mind_snapshot.json, behavior_architecture.md
   ├── memory/       # το ευρετήριο της μνήμης του twin
+  ├── face/         # το πορτρέτο και τα σημεία του προσώπου
   ├── eval/         # τα αποτελέσματα του replay test
   ├── datasets/     # τα δεδομένα εκπαίδευσης
   └── models/       # το LoRA
@@ -308,7 +320,7 @@ scripts/      # βοηθητικά scripts
 Με Python 3.12 ή νεότερη:
 
 ```bash
-pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/twin -e eval
+pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/face -e services/twin -e eval
 ```
 
 ```bash
