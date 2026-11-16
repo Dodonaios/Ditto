@@ -83,6 +83,18 @@ export type ChatResponse =
   | { available: true; engine: string; messages: string[]; why: Why | null }
   | { available: false; reason: string; detail?: string };
 
+// A whole piece written in the person's hand. Only the basic engine writes.
+export type WriteResponse =
+  | {
+      available: true;
+      engine: string;
+      kind: "email" | "message" | "note";
+      subject: string;
+      body: string;
+      why: Why;
+    }
+  | { available: false; reason: string; detail?: string };
+
 export type Turn = { role: "them" | "twin"; text: string };
 
 // How a turn of several messages is written as one text: the same marker as the dataset.
