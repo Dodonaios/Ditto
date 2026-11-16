@@ -76,6 +76,40 @@ def test_photos_profile_folders_and_skipped_folders(tmp_path):
     assert found == {"a.jpg": True, "b.JPG": False, "d.png": True}
 
 
+def test_instagram_export_lists_its_profile_photos(tmp_path):
+    # A real Instagram export keeps every photo in media/other/ (mostly HEIC) and
+    # names the profile pictures only in profile_photos.json, by path from the export root.
+    export = tmp_path / "raw" / "instagram-someone-2026-11-16"
+    for name in ["18141813061628658.jpg", "18134548720705522.heic", "18116947616627235.HEIC"]:
+        path = export / "media" / "other" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    listing = export / "your_instagram_activity" / "media" / "profile_photos.json"
+    listing.parent.mkdir(parents=True)
+    listing.write_text(
+        json.dumps({"ig_profile_picture": [{"uri": "media/other/18141813061628658.jpg"}]})
+    )
+
+    found = {path.name: profile for path, profile in find_photos(tmp_path / "raw")}
+
+    assert found == {
+        "18141813061628658.jpg": True,
+        "18134548720705522.heic": False,
+        "18116947616627235.HEIC": False,
+    }
+
+
+def test_a_broken_profile_listing_is_ignored(tmp_path):
+    listing = (
+        tmp_path / "raw" / "export" / "your_instagram_activity" / "media" / "profile_photos.json"
+    )
+    listing.parent.mkdir(parents=True)
+    listing.write_text("{not json")
+    (tmp_path / "raw" / "export" / "a.jpg").write_bytes(b"x")
+
+    assert find_photos(tmp_path / "raw") == [(tmp_path / "raw" / "export" / "a.jpg", False)]
+
+
 def test_profile_photos_decide_who_the_person_is():
     faces = [
         face(0, near(PERSON)),  # profile
