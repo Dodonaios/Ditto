@@ -48,7 +48,7 @@ The page follows the path from raw data to answers, in four steps.
 |---|---|---|
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 Persona Model | What the system learned about the person: knowledge, style per audience, preferences, decision patterns. Every line opens to show the messages that support it | To build it |
-| 3 Twin | Chat with the twin, and a "decision" mode. Next to it, its 3D face and the "why it answered this way" panel | For the chat |
+| 3 Twin | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel | For the chat |
 | 4 Evaluation (Αξιολόγηση) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
 
 ## Key features
@@ -58,7 +58,7 @@ The page follows the path from raw data to answers, in four steps.
 - **An inspectable Persona Model.** Every claim points at real messages. A claim with no evidence is dropped.
 - **Style per audience.** The same person writes greeklish to friends, proper Greek to their mother and careful prose in emails. So does the twin.
 - **Bursts of messages.** The twin sends three short messages instead of one long one, when that is how the person writes.
-- **It answers and it decides.** In decision mode it takes a position on a dilemma, using the person's decision patterns.
+- **It answers, writes and decides.** In decision mode it takes a position on a dilemma, using the person's decision patterns. In write mode it writes a whole email, message or note the way the person would write it to that recipient, with texts of the same kind that the person wrote as samples.
 - **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
 - **Two engines.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs.

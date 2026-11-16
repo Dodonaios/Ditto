@@ -8,11 +8,25 @@ import {
   type Turn,
   type TwinInfo,
   type Why,
+  type WriteResponse,
   postJson,
 } from "./api";
 import { Face } from "./Face";
 
-type Mode = "chat" | "decision";
+type Mode = "chat" | "decision" | "write";
+type Kind = "email" | "message" | "note";
+
+// One piece the twin wrote, with the task it was given and the "why" it points to.
+type Piece = {
+  task: string;
+  kind: Kind;
+  to: string | null;
+  subject: string;
+  body: string;
+  answer: number;
+};
+
+const KIND_LABELS: Record<Kind, string> = { email: "Email", message: "Μήνυμα", note: "Σημείωση" };
 type EngineKey = "llm" | "lora";
 
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
@@ -28,11 +42,11 @@ const REASONS: Record<string, string> = {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function WhyPanel({ why }: { why: Why | null | undefined }) {
+function WhyPanel({ why, title }: { why: Why | null | undefined; title: string }) {
   if (why === null) {
     return (
       <aside className="why">
-        <h3>Γιατί απάντησε έτσι</h3>
+        <h3>{title}</h3>
         <p className="why-item">
           Αυτή η απάντηση ήρθε από τη μηχανή LoRA: το Krikri, εκπαιδευμένο στους διαλόγους του. Δεν
           διαβάζει Persona Model ούτε αναμνήσεις· ό,τι ξέρει είναι στα βάρη του, άρα δεν υπάρχει κάτι να
@@ -44,7 +58,7 @@ function WhyPanel({ why }: { why: Why | null | undefined }) {
   if (why === undefined) {
     return (
       <aside className="why">
-        <h3>Γιατί απάντησε έτσι</h3>
+        <h3>{title}</h3>
         <p className="why-item">
           Μετά από κάθε απάντηση, εδώ φαίνεται τι τη διαμόρφωσε: ποια στοιχεία του Persona Model
           εφαρμόστηκαν και ποιες αναμνήσεις ανακλήθηκαν. Μέσα στη συζήτηση το twin δεν τα αναφέρει ποτέ.
@@ -56,7 +70,7 @@ function WhyPanel({ why }: { why: Why | null | undefined }) {
   const unused = why.memories.filter((memory) => !memory.used);
   return (
     <aside className="why">
-      <h3>Γιατί απάντησε έτσι</h3>
+      <h3>{title}</h3>
       <div className="why-label">Από το Persona Model</div>
       {why.persona.length === 0 && <p className="why-item">Κανένα συγκεκριμένο στοιχείο.</p>}
       {why.persona.map((item) => (
@@ -100,6 +114,61 @@ function MemoryCard({ memory }: { memory: Why["memories"][number] }) {
   );
 }
 
+function PieceCard({
+  piece,
+  toName,
+  selected,
+  busy,
+  onSelect,
+  onAgain,
+}: {
+  piece: Piece;
+  toName: string | null;
+  selected: boolean;
+  busy: boolean;
+  onSelect: () => void;
+  onAgain: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const text = piece.subject ? `Θέμα: ${piece.subject}\n\n${piece.body}` : piece.body;
+  return (
+    <>
+      <div className="row them">
+        <span className="bubble other">{piece.task}</span>
+      </div>
+      <article className={`piece ${selected ? "selected" : ""}`} onClick={onSelect}>
+        <div className="piece-head">
+          <span className="tag accent">{KIND_LABELS[piece.kind]}</span>
+          {toName && <span className="piece-to">προς {toName}</span>}
+        </div>
+        {piece.subject && <div className="piece-subject">{piece.subject}</div>}
+        <div className="piece-body">{piece.body}</div>
+        <div className="piece-actions">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              void navigator.clipboard?.writeText(text).then(() => setCopied(true));
+            }}
+          >
+            {copied ? "Αντιγράφηκε" : "Αντιγραφή"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAgain();
+            }}
+          >
+            Ξαναγράψε
+          </button>
+        </div>
+      </article>
+    </>
+  );
+}
+
 // Step 3: talk to the twin. It answers in bursts, as the person writes, and explains itself aside.
 export function Twin({ info }: { info: TwinInfo }) {
   const [interlocutor, setInterlocutor] = useState<string>("");
@@ -111,6 +180,8 @@ export function Twin({ info }: { info: TwinInfo }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [kind, setKind] = useState<Kind>("email");
+  const [pieces, setPieces] = useState<Piece[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
@@ -139,9 +210,47 @@ export function Twin({ info }: { info: TwinInfo }) {
     return out;
   }
 
+  // Write mode: one whole piece (email, message, note), as the person would write it.
+  async function writePiece(task: string, again?: Piece) {
+    const pieceKind = again ? again.kind : kind;
+    const to = again ? again.to : pieceKind === "note" ? null : interlocutor || null;
+    setDraft("");
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await postJson<WriteResponse>("/api/write", {
+        recipient: to,
+        kind: pieceKind,
+        task,
+      });
+      if (!response.available) {
+        setProblem(REASONS[response.reason] ?? "Κάτι πήγε στραβά.");
+        return;
+      }
+      const answer = whys.length;
+      setWhys((list) => [...list, response.why]);
+      setSelected(answer);
+      setPieces((list) => [
+        ...list,
+        { task, kind: pieceKind, to, subject: response.subject, body: response.body, answer },
+      ]);
+      setSpeaking(true);
+      await sleep(1200);
+    } catch {
+      setProblem(REASONS.llm_error);
+    } finally {
+      setSpeaking(false);
+      setBusy(false);
+    }
+  }
+
   async function send() {
     const message = draft.trim();
     if (!message || busy) return;
+    if (mode === "write") {
+      await writePiece(message);
+      return;
+    }
     const history = turns(bubbles);
     setBubbles((list) => [...list, { role: "them", text: message }]);
     setDraft("");
@@ -180,16 +289,28 @@ export function Twin({ info }: { info: TwinInfo }) {
   function reset(next: () => void) {
     next();
     setBubbles([]);
+    setPieces([]);
     setWhys([]);
     setSelected(null);
     setProblem(null);
   }
 
+  // Into or out of write mode the screen changes: start again. Chat and decision share it.
+  function changeMode(next: Mode) {
+    if ((next === "write") !== (mode === "write")) reset(() => setMode(next));
+    else setMode(next);
+  }
+
   const them = info.interlocutors.find((person) => person.id === interlocutor);
-  const canSend = engine === "lora" ? info.lora !== null : info.can_answer;
+  const nameOf = (id: string | null) =>
+    info.interlocutors.find((person) => person.id === id)?.name ?? "κάποιον άγνωστο";
+  const writing = mode === "write";
+  const canSend = writing || engine === "llm" ? info.can_answer : info.lora !== null;
   return (
     <>
-      {!info.can_answer && engine === "llm" && <p className="notice">{REASONS.no_llm_key}</p>}
+      {!info.can_answer && (engine === "llm" || writing) && (
+        <p className="notice">{REASONS.no_llm_key}</p>
+      )}
       <div className="twin">
         <section className="card chat">
           <div className="chat-head">
@@ -197,7 +318,10 @@ export function Twin({ info }: { info: TwinInfo }) {
             <div className="chat-who">
               <div className="chat-name">{info.subject.name}</div>
               <div className="chat-as">
-                μιλάς ως:{" "}
+                {writing ? "προς:" : "μιλάς ως:"}{" "}
+                {writing && kind === "note" ? (
+                  <span>τον εαυτό του</span>
+                ) : (
                 <select
                   value={interlocutor}
                   onChange={(event) => reset(() => setInterlocutor(event.target.value))}
@@ -210,9 +334,10 @@ export function Twin({ info }: { info: TwinInfo }) {
                   ))}
                   <option value="">κάποιος άγνωστος</option>
                 </select>
+                )}
               </div>
             </div>
-            {info.lora && (
+            {info.lora && !writing && (
               <div className="mode" role="group" aria-label="Μηχανή">
                 <button className={engine === "llm" ? "active" : ""} onClick={() => setEngine("llm")}>
                   LLM
@@ -223,24 +348,53 @@ export function Twin({ info }: { info: TwinInfo }) {
               </div>
             )}
             <div className="mode" role="group" aria-label="Λειτουργία">
-              <button className={mode === "chat" ? "active" : ""} onClick={() => setMode("chat")}>
+              <button className={mode === "chat" ? "active" : ""} onClick={() => changeMode("chat")}>
                 Chat
               </button>
-              <button className={mode === "decision" ? "active" : ""} onClick={() => setMode("decision")}>
+              <button
+                className={mode === "decision" ? "active" : ""}
+                onClick={() => changeMode("decision")}
+              >
                 Απόφαση
               </button>
+              <button className={writing ? "active" : ""} onClick={() => changeMode("write")}>
+                Γράψε
+              </button>
             </div>
+            {writing && (
+              <div className="mode" role="group" aria-label="Τι να γράψει">
+                {(Object.keys(KIND_LABELS) as Kind[]).map((key) => (
+                  <button key={key} className={kind === key ? "active" : ""} onClick={() => setKind(key)}>
+                    {KIND_LABELS[key]}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="messages">
-            {bubbles.length === 0 && (
+            {(writing ? pieces.length : bubbles.length) === 0 && (
               <p className="empty">
                 {mode === "chat"
                   ? `Γράψε του όπως θα του έγραφε ${them ? them.name : "ένας άγνωστος"}.`
-                  : "Δώσε του ένα δίλημμα και δες τι θα αποφάσιζε, και γιατί."}
+                  : mode === "decision"
+                    ? "Δώσε του ένα δίλημμα και δες τι θα αποφάσιζε, και γιατί."
+                    : "Πες του τι να γράψει. Γράφει όπως γράφει ο ίδιος αυτό το είδος κειμένου, σε αυτόν τον παραλήπτη. Μόνο με τη μηχανή LLM."}
               </p>
             )}
-            {bubbles.map((bubble, index) => (
+            {writing &&
+              pieces.map((piece) => (
+                <PieceCard
+                  key={piece.answer}
+                  piece={piece}
+                  toName={piece.kind === "note" ? null : nameOf(piece.to)}
+                  selected={piece.answer === selected}
+                  busy={busy}
+                  onSelect={() => setSelected(piece.answer)}
+                  onAgain={() => void writePiece(piece.task, piece)}
+                />
+              ))}
+            {!writing && bubbles.map((bubble, index) => (
               <div
                 key={index}
                 className={`row ${bubble.role} ${
@@ -270,7 +424,13 @@ export function Twin({ info }: { info: TwinInfo }) {
             <input
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder={mode === "chat" ? "Μήνυμα" : "Π.χ. να δεχτώ δουλειά σε άλλη πόλη;"}
+              placeholder={
+                mode === "chat"
+                  ? "Μήνυμα"
+                  : mode === "decision"
+                    ? "Π.χ. να δεχτώ δουλειά σε άλλη πόλη;"
+                    : "Π.χ. ότι θα λείπω την Παρασκευή"
+              }
               disabled={!canSend}
               aria-label="Μήνυμα"
             />
@@ -282,7 +442,10 @@ export function Twin({ info }: { info: TwinInfo }) {
 
         <div className="side">
           <Face speaking={speaking} />
-          <WhyPanel why={selected === null ? undefined : whys[selected]} />
+          <WhyPanel
+            why={selected === null ? undefined : whys[selected]}
+            title={writing ? "Γιατί το έγραψε έτσι" : "Γιατί απάντησε έτσι"}
+          />
         </div>
       </div>
       <p className="hint" style={{ marginTop: 12 }}>

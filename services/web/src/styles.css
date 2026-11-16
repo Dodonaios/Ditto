@@ -431,6 +431,61 @@ details.evidence > summary {
   cursor: default;
 }
 
+/* Write mode: a piece in the person's hand, as a card rather than bubbles. */
+.piece {
+  align-self: stretch;
+  margin: 2px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.piece.selected {
+  outline: 2px solid var(--accent-soft);
+}
+
+.piece-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.piece-subject {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.piece-body {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.piece-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.piece-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.piece-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .side {
   display: flex;
   flex-direction: column;

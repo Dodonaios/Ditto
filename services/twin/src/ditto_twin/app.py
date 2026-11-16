@@ -16,7 +16,7 @@ from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
 from . import __version__, lora_engine
-from .engine import ChatRequest, StateCache, answer
+from .engine import ChatRequest, StateCache, WriteRequest, answer, write
 from .memory import load_embedder
 
 
@@ -174,6 +174,28 @@ def chat(request: ChatRequest) -> dict:
         return {"available": False, "reason": "no_llm_key"}
     try:
         return answer(state, llm, request)
+    except ditto_llm.LLMError as error:
+        return {"available": False, "reason": "llm_error", "detail": str(error)}
+
+
+MAX_TASK_CHARS = 2000
+
+
+@app.post("/write")
+def write_piece(request: WriteRequest) -> dict:
+    """A whole piece (email, message, note) written as the person would. Basic engine only:
+    the LoRA learned from dialogs, not from emails or notes."""
+    state = _states.get(data_root())
+    if state is None:
+        return {"available": False, "reason": "no_persona"}
+    task = request.task.strip()
+    if not task:
+        return {"available": False, "reason": "empty_message"}
+    llm = _llm()
+    if llm is None:
+        return {"available": False, "reason": "no_llm_key"}
+    try:
+        return write(state, llm, request.model_copy(update={"task": task[:MAX_TASK_CHARS]}))
     except ditto_llm.LLMError as error:
         return {"available": False, "reason": "llm_error", "detail": str(error)}
 

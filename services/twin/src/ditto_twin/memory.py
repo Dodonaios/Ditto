@@ -222,11 +222,14 @@ class MemoryIndex:
         readings = [query, to_greek(query)] if is_latin_script(query) else [query]
         return (self._vectors @ self.embedder.embed(readings).T).max(axis=1)
 
-    def search(self, query: str, limit: int = 6) -> list[Memory]:
+    def search(self, query: str, limit: int = 6, sources: set[str] | None = None) -> list[Memory]:
+        """The memories that best match the query; only from `sources`, when given."""
         if not self.memories or not query.strip():
             return []
         scores = _zscores(self._word_scores(query))
         if self._vectors is not None:
             scores = scores + _zscores(self._meaning_scores(query))
+        if sources is not None:
+            scores = np.where([m.source in sources for m in self.memories], scores, -np.inf)
         best = np.argsort(-scores)[:limit]
         return [self.memories[index] for index in best if scores[index] > 0]
