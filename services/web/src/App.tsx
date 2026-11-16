@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { type Footprint, type TwinInfo, getJson } from "./api";
+import { Build } from "./Build";
 import { DataView } from "./DataView";
 import { EvalView } from "./EvalView";
 import { Persona } from "./Persona";
 import { Twin } from "./Twin";
 
-type Step = "data" | "persona" | "twin" | "eval";
+type Step = "build" | "data" | "persona" | "twin" | "eval";
 
 const STEPS: { key: Step; label: string }[] = [
+  { key: "build", label: "0 Δημιουργία" },
   { key: "data", label: "1 Δεδομένα" },
   { key: "persona", label: "2 Persona Model" },
   { key: "twin", label: "3 Twin" },
@@ -43,11 +45,12 @@ export function App() {
   const [step, setStep] = useState<Step>("data");
   const [state, setState] = useState<State>({ kind: "loading" });
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([getJson<Footprint>("/api/footprint"), getJson<TwinInfo>("/api/twin")])
       .then(([footprint, twin]) => setState({ kind: "ok", footprint, twin }))
       .catch(() => setState({ kind: "error" }));
   }, []);
+  useEffect(load, [load]);
 
   return (
     <div className="page">
@@ -86,6 +89,14 @@ export function App() {
               </span>
             )}
           </div>
+          {step === "build" && (
+            <Build
+              onFinished={(next) => {
+                load();
+                setStep(next);
+              }}
+            />
+          )}
           {step === "data" && <DataView footprint={state.footprint} />}
           {step === "persona" && <Persona />}
           {step === "twin" && <Twin info={state.twin} />}

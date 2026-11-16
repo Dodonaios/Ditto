@@ -22,8 +22,9 @@ services:
     build:
       context: .
       dockerfile: services/twin/Dockerfile
+    # Μόνο από αυτόν τον υπολογιστή: το twin ξοδεύει το κλειδί LLM.
     ports:
-      - "${TWIN_PORT:-8000}:8000"
+      - "127.0.0.1:${TWIN_PORT:-8000}:8000"
     environment:
       # "own" όταν το .env ορίζει DATA_DIR, αλλιώς κενό: το συνθετικό παράδειγμα.
       DITTO_DATA_SOURCE: ${DATA_DIR:+own}
@@ -62,11 +63,42 @@ services:
       dockerfile: services/web/Dockerfile
     environment:
       TWIN_URL: http://twin:8000
+      BUILDER_URL: http://builder:8100
+    # Μόνο από αυτόν τον υπολογιστή: η σελίδα δέχεται exports και ξοδεύει το κλειδί LLM.
     ports:
-      - "${WEB_PORT:-5173}:5173"
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
     depends_on:
       twin:
         condition: service_healthy
+      builder:
+        condition: service_healthy
+
+  # Το χτίσιμο ενός twin από τη σελίδα (βήμα «0 Δημιουργία»): τα ίδια βήματα με τη γραμμή
+  # εντολών, ως εργασίες. Ακούει μόνο μέσα στο δίκτυο του compose· η σελίδα το καλεί.
+  # Χωρίς DATA_DIR χτίζει το συνθετικό παράδειγμα· με DATA_DIR τα δικά σου δεδομένα.
+  builder:
+    build:
+      context: .
+      dockerfile: services/builder/Dockerfile
+    environment:
+      DITTO_DATA_SOURCE: ${DATA_DIR:+own}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}:/work
+      - ./demo/persona:/demo:ro
+    depends_on:
+      demo-analyze:
+        condition: service_completed_successfully
+      demo-face:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
   # --- Συνθετικό παράδειγμα: τρέχει μία φορά σε κάθε `up` ---------------------
   # Διαβάζει μόνο το demo/persona του repo. Δεν αγγίζει ποτέ το DATA_DIR.

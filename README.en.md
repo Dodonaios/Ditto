@@ -42,10 +42,11 @@ docker compose run --rm demo-analyze run
 
 ## What you will see
 
-The page follows the path from raw data to answers, in four steps.
+The page follows the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
 | Step | What it shows | Needs an LLM key? |
 |---|---|---|
+| 0 Build (Δημιουργία) | Builds the twin from raw data: uploading the exports, who you are and who has consented, and the pipeline steps with their progress. Before the analysis it shows what it will cost | For the analysis |
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 Persona Model | What the system learned about the person: knowledge, style per audience, preferences, decision patterns. Every line opens to show the messages that support it | To build it |
 | 3 Twin | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel | For the chat |
@@ -62,6 +63,7 @@ The page follows the path from raw data to answers, in four steps.
 - **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
 - **Two engines.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs.
+- **Built from the page.** No command line: upload the exports (WhatsApp zip, `.mbox`, Instagram zip, documents), choose who you are and who has consented from the names found, and press "Build". Before the analysis you see the estimated cost. Without `DATA_DIR` it rebuilds the synthetic persona.
 - **A face from the socials.** The system finds the person in the photos of their exports, starting from their profile photos, and picks the best portrait. On the page it becomes a 3D face that blinks and speaks while the messages arrive. It is always labelled "AI twin".
 - **Measurable fidelity.** A replay test on replies the system has never seen, with a baseline and a blind judge.
 
@@ -99,6 +101,7 @@ flowchart LR
 | `analyze` | Builds the Persona Model with an LLM, from the train part only |
 | `train` | Trains the LoRA and serves Krikri (only on a machine with a GPU) |
 | `face` | Finds the person in their photos and keeps only their portrait, with the 478 points of the face |
+| `builder` | Runs the same steps from the page, as jobs: upload, consent list, ingest, split, dialogs, face, analysis |
 | `twin` | The twin API: memory, engines, the "why" |
 | `eval` | The replay test. The only step that reads the held-out part |
 | `web` | The interface, in React |
@@ -136,19 +139,22 @@ For every reply of the person that was set aside, each engine is given the conve
 - Pipeline steps print counts only, never names or text.
 - Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
-- A person always starts the pipeline on real data.
+- A person always starts the pipeline on real data, from the command line or from step 0 of the page.
+- The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip only the photos are written; other people's messages and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
 
 ## Status
 
 What has and has not been verified, as of 16 November 2026:
 
-- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, and 129 automated tests.
+- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, building from the page (the synthetic persona, and uploads into a temporary data folder), and 149 automated tests.
 - **On a GPU:** Aris's LoRA v0 trained on an RTX 3060 Ti with 8 GB (132 examples, 3 epochs).
 - **With a real LLM:** Aris's analysis ran with `gpt-6-luna`. The resulting Persona Model and the replay test results are not in the repository yet.
 - **Not yet on real exports:** the connectors have been tried only on our own samples.
 
 ## With your own data
+
+The easiest way is step **0 Build** on the page: do steps 1 and 2 below, start the project again, and upload the exports from the page. The consent list is made there, from the names found. The command-line way:
 
 1. Create a data folder **outside the repository**, for example `D:/DittoData`. Not inside OneDrive, Dropbox or any other synced folder, and ideally on an encrypted disk.
 
@@ -319,7 +325,7 @@ scripts/      # helper scripts
 With Python 3.12 or newer:
 
 ```bash
-pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/face -e services/twin -e eval
+pip install -r requirements-dev.txt -e shared/schema -e shared/llm -e services/ingest -e services/dataset -e services/analyze -e services/train -e services/face -e services/builder -e services/twin -e eval
 ```
 
 ```bash

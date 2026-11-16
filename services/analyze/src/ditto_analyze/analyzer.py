@@ -195,6 +195,34 @@ def render_report(persona: PersonaModel) -> str:
     return "\n".join(lines) + "\n"
 
 
+# For the cost shown before an analysis starts. Both err on the high side: Greek text
+# takes more tokens per character than English, and reasoning adds to every answer.
+CHARS_PER_TOKEN = 2.5
+OUTPUT_TOKENS_PER_CALL = 16_000
+MERGE_CHARS_PER_PART = 8_000
+
+
+def estimate(root: Path) -> dict:
+    """What an analysis of root would send, without calling anything: calls and tokens."""
+    split = load_split(root / "split")
+    if split is None:
+        raise FileNotFoundError("No split: run the split step first.")
+    conversations = read_conversations(root / "normalized")
+    corpus = Corpus(conversations, list(read_messages(root / "normalized")), split)
+    batches = list(corpus.batches())
+    chars = sum(len(SYSTEM) + len(batch) + 100 for batch in batches)
+    calls = len(batches)
+    if len(batches) > 1:
+        chars += len(MERGE_SYSTEM) + MERGE_CHARS_PER_PART * len(batches)
+        calls += 1
+    return {
+        "messages": len(corpus),
+        "calls": calls,
+        "input_tokens": int(chars / CHARS_PER_TOKEN),
+        "output_tokens": OUTPUT_TOKENS_PER_CALL * calls,
+    }
+
+
 def run(root: Path, llm: LLM) -> PersonaModel:
     """Analyze root/normalized (train part only) and write root/analysis."""
     split = load_split(root / "split")

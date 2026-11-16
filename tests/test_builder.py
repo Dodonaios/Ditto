@@ -1,0 +1,285 @@
+"""Building a twin from the page: scan, consent, uploads, and the job of steps.
+
+Uses the synthetic persona and a fake LLM. The face step has no models here, so
+it is skipped, as it would be on a machine without them.
+"""
+
+import io
+import json
+import re
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+import ditto_llm
+from ditto_analyze import analyzer
+from ditto_builder import consent, uploads
+from ditto_ingest.people import load_people
+from ditto_ingest.scan import scan
+from ditto_schema.persona import (
+    DecisionPattern,
+    KnowledgeItem,
+    PersonaSections,
+    Preference,
+    StyleProfile,
+)
+
+REPO = Path(__file__).resolve().parent.parent
+PERSONA = REPO / "demo" / "persona"
+WHATSAPP_CHAT = (
+    "12/03/2026, 21:04 - Νίκος Π.: pame gia kafe?\n"
+    "12/03/2026, 21:05 - Εγώ Ο Ίδιος: nai, stis 6\n"
+    "12/03/2026, 21:06 - Νίκος Π.: teleia\n"
+)
+
+
+class FakeLLM:
+    name = "fake:test"
+
+    def structured(self, system, prompt, schema, effort="high"):
+        refs = re.findall(r"\[(m\d+)\]", prompt)[:2]
+        return PersonaSections(
+            knowledge=[KnowledgeItem(topic="δουλειά", statement="Γράφει backend.", evidence=refs)],
+            style=[
+                StyleProfile(
+                    audience="everyone", summary="Σύντομα.", markers=["πεζά"], evidence=refs
+                )
+            ],
+            preferences=[Preference(statement="Το βαρετό κερδίζει.", evidence=refs)],
+            decision_patterns=[
+                DecisionPattern(pattern="Φτηνό πείραμα.", when="Αγορές.", evidence=refs)
+            ],
+        )
+
+
+# --- Scan and consent ---------------------------------------------------------
+
+
+def test_scan_finds_everyone_who_takes_part_and_suggests_the_subject():
+    found = scan(PERSONA / "raw")
+
+    assert set(found["sources"]) == {"whatsapp", "email"}  # documents and notes have no people
+    assert found["suggested"]["whatsapp"] == "Άρης Δελής"
+    assert found["suggested"]["email"].startswith("aris.delis@")
+    whatsapp = {row["alias"]: row for row in found["sources"]["whatsapp"]}
+    assert whatsapp["Μυρτώ Σαρρή"]["messages"] > 0
+    assert not found["errors"]
+
+
+def test_consent_rows_round_trip_to_the_same_list():
+    current = load_people(PERSONA / "consent")
+    found = scan(PERSONA / "raw")
+
+    rows = consent.rows_for(found, current)
+    rebuilt = consent.build_people(rows, current)
+
+    for source, items in found["sources"].items():
+        for item in items:
+            before = current.resolve(source, item["alias"])
+            after = rebuilt.resolve(source, item["alias"])
+            assert (before is None) == (after is None) or before is None
+            if before is not None:
+                assert after.id == before.id  # ids of known people are kept
+                assert current.has_consented(before) == rebuilt.has_consented(after)
+    assert rebuilt.subject.id == current.subject.id
+
+
+def test_consent_needs_the_subject_and_merges_people_by_name():
+    rows = [
+        consent.Row(source="whatsapp", alias="Εγώ", name="Άρης", me=True),
+        consent.Row(source="email", alias="aris@x.example", me=True),
+        consent.Row(source="whatsapp", alias="Μυρτώ", name="Μυρτώ Σαρρή", consent=True),
+        consent.Row(source="email", alias="myrto@x.example", name="μυρτώ σαρρή", consent=True),
+        consent.Row(source="whatsapp", alias="Νίκος", name="Νίκος", consent=True),
+        consent.Row(source="email", alias="nikos@x.example", name="Νίκος", consent=False),
+    ]
+
+    people = consent.build_people(rows)
+
+    assert people.subject.name == "Άρης" and set(people.subject.aliases) == {"whatsapp", "email"}
+    by_name = {person.name: person for person in people.people}
+    assert by_name["Μυρτώ Σαρρή"].aliases == {
+        "whatsapp": ["Μυρτώ"],
+        "email": ["myrto@x.example"],
+    }
+    assert by_name["Μυρτώ Σαρρή"].id == "myrto-sarri"
+    assert by_name["Νίκος"].consent is False  # one unticked row means no consent
+    with pytest.raises(consent.ConsentError):
+        consent.build_people([row for row in rows if not row.me])
+
+
+# --- Uploads ------------------------------------------------------------------
+
+
+def write(path: Path, data: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
+
+
+def test_loose_files_go_where_their_connector_reads(tmp_path):
+    raw = tmp_path / "raw"
+    chat = write(tmp_path / "in" / "chat.txt", WHATSAPP_CHAT.encode())
+    note = write(tmp_path / "in" / "Λίστα.md", "# Βιβλία\n- ένα\n".encode())
+    mail = write(tmp_path / "in" / "all.mbox", b"From x\n")
+
+    assert uploads.place(chat, "WhatsApp Chat with Νίκος.txt", "auto", raw)["kind"] == "whatsapp"
+    assert uploads.place(note, "Λίστα.md", "notes", raw)["kind"] == "notes"
+    assert uploads.place(mail, "all.mbox", "auto", raw)["kind"] == "email"
+    assert uploads.inventory(raw) == {"whatsapp": 1, "email": 1, "notes": 1}
+    with pytest.raises(uploads.UploadError):
+        uploads.place(write(tmp_path / "in" / "x.exe", b"MZ"), "x.exe", "auto", raw)
+    with pytest.raises(uploads.UploadError):
+        uploads.place(write(tmp_path / "in" / "a.mbox", b"x"), "a.mbox", "whatsapp", raw)
+
+
+def zipped(path: Path, entries: dict[str, bytes]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name, data in entries.items():
+            bundle.writestr(name, data)
+    return path
+
+
+def test_an_instagram_zip_keeps_only_photos_and_the_profile_list(tmp_path):
+    raw = tmp_path / "raw"
+    archive = zipped(
+        tmp_path / "in" / "instagram-someone.zip",
+        {
+            "media/other/1.heic": b"photo",
+            "media/other/2.jpg": b"photo",
+            "your_instagram_activity/media/profile_photos.json": b"{}",
+            "your_instagram_activity/messages/inbox/friend_1/message_1.json": b"secret",
+            "your_instagram_activity/messages/inbox/friend_1/photos/3.jpg": b"their photo",
+            "personal_information/personal_information/personal_information.json": b"email",
+            "security_and_login_information/login_and_profile_creation/x.json": b"ip",
+        },
+    )
+
+    result = uploads.place(archive, "instagram-someone.zip", "auto", raw)
+
+    assert result == {"kind": "instagram", "files": 3, "dropped": 4}
+    kept = sorted(p.relative_to(raw).as_posix() for p in raw.rglob("*") if p.is_file())
+    assert kept == [
+        "instagram/instagram-someone/media/other/1.heic",
+        "instagram/instagram-someone/media/other/2.jpg",
+        "instagram/instagram-someone/your_instagram_activity/media/profile_photos.json",
+    ]
+
+
+def test_a_zip_cannot_write_outside_its_folder(tmp_path):
+    archive = zipped(tmp_path / "in" / "evil.zip", {"../../escaped.txt": WHATSAPP_CHAT.encode()})
+
+    with pytest.raises(uploads.UploadError):
+        uploads.place(archive, "evil.zip", "whatsapp", tmp_path / "raw")
+    assert not (tmp_path / "escaped.txt").exists()
+    assert uploads.safe_name("..\\..\\a/b/c.txt") == "c.txt"
+
+
+def test_a_whatsapp_zip_keeps_the_chat_not_the_media(tmp_path):
+    archive = zipped(
+        tmp_path / "in" / "WhatsApp Chat - Νίκος.zip",
+        {"_chat.txt": WHATSAPP_CHAT.encode(), "IMG-001.jpg": b"photo", "PTT-002.opus": b"voice"},
+    )
+
+    result = uploads.place(archive, "WhatsApp Chat - Νίκος.zip", "auto", tmp_path / "raw")
+
+    assert result == {"kind": "whatsapp", "files": 1, "dropped": 2}
+    assert (tmp_path / "raw" / "whatsapp" / "WhatsApp Chat - Νίκος" / "_chat.txt").is_file()
+
+
+# --- Cost ---------------------------------------------------------------------
+
+
+def test_cost_is_known_only_for_checked_prices():
+    assert ditto_llm.cost_usd("openai:gpt-6-luna", 1_000_000, 1_000_000) == pytest.approx(0.60)
+    assert ditto_llm.cost_usd("gpt-6-luna", 20_000, 16_000) == pytest.approx(0.01)
+    assert ditto_llm.cost_usd("anthropic:some-model", 1, 1) is None
+
+
+# --- The API and the job ------------------------------------------------------
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DITTO_BUILD_WORK", str(tmp_path / "work"))
+    monkeypatch.setenv("DITTO_BUILD_DEMO", str(PERSONA))
+    monkeypatch.delenv("DITTO_DATA_SOURCE", raising=False)
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    from ditto_builder import app as builder_app
+
+    builder_app.jobs = builder_app.Jobs()
+    return TestClient(builder_app.app)
+
+
+def finished(client: TestClient) -> dict:
+    for _ in range(600):
+        status = client.get("/status").json()
+        if not status["running"]:
+            return status
+        time.sleep(0.05)
+    raise AssertionError("the job did not finish")
+
+
+def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
+    info = client.get("/info").json()
+    assert info["mode"] == "demo" and not info["can_upload"] and info["llm"] is None
+    assert info["raw"]["whatsapp"] > 0 and info["raw"]["instagram"] > 0
+    assert client.post("/upload", files={"files": ("a.txt", b"x")}).status_code == 403
+    assert client.post("/run").status_code == 409  # no consent list saved yet
+
+    rows = client.get("/people").json()["rows"]
+    assert any(row["me"] for row in rows)
+    assert {row["alias"]: row["consent"] for row in rows}["Μυρτώ Σαρρή"] is True
+    saved = client.post("/people", json={"rows": rows}).json()
+    assert saved["saved"] and saved["consented"] >= 4
+
+    client.post("/run")
+    steps = {step["name"]: step for step in finished(client)["steps"]}
+    assert [steps[name]["state"] for name in ("ingest", "split", "dataset")] == ["done"] * 3
+    assert steps["face"]["state"] in {"done", "skipped"}
+    assert steps["ingest"]["report"]["whatsapp"]["kept"] > 0
+    assert steps["split"]["report"]["held_out"] > 0
+    work = tmp_path / "work"
+    assert (work / "normalized" / "messages.jsonl").is_file()
+    assert (work / "raw" / "whatsapp").is_dir()  # the demo's exports, copied in
+
+    estimate = client.get("/estimate").json()
+    assert estimate["calls"] == 1 and estimate["input_tokens"] > 1000 and estimate["usd"] is None
+    assert client.post("/analyze").status_code == 409  # no key
+
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: FakeLLM())
+    client.post("/analyze")
+    analysis = finished(client)["steps"][0]
+    assert analysis["state"] == "done" and analysis["report"]["model"] == "fake:test"
+    snapshot = json.loads((work / "analysis" / "mind_snapshot.json").read_text(encoding="utf-8"))
+    assert snapshot["knowledge"]
+
+
+def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("DITTO_DATA_SOURCE", "own")
+
+    sent = client.post(
+        "/upload",
+        data={"kind": "auto"},
+        files=[
+            ("files", ("WhatsApp Chat with Νίκος Π..txt", io.BytesIO(WHATSAPP_CHAT.encode()))),
+            ("files", ("virus.exe", io.BytesIO(b"MZ"))),
+        ],
+    ).json()
+
+    assert [result["ok"] for result in sent["results"]] == [True, False]
+    assert sent["raw"] == {"whatsapp": 1}
+    rows = client.get("/people").json()["rows"]
+    assert {row["alias"] for row in rows} == {"Νίκος Π.", "Εγώ Ο Ίδιος"}
+    # One chat: no telling who exported it, so nobody is marked as the person.
+    assert not any(row["me"] for row in rows)
+    assert client.get("/info").json()["can_upload"]
+
+
+def test_estimate_counts_what_the_analysis_would_send(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        analyzer.estimate(tmp_path)
