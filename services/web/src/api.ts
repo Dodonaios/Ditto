@@ -59,6 +59,7 @@ export type TwinInfo =
       search: "hybrid" | "words";
       can_answer: boolean;
       engine: string | null;
+      lora: string | null;
     };
 
 export type Why = {
@@ -74,7 +75,7 @@ export type Why = {
 };
 
 export type ChatResponse =
-  | { available: true; engine: string; messages: string[]; why: Why }
+  | { available: true; engine: string; messages: string[]; why: Why | null }
   | { available: false; reason: string; detail?: string };
 
 export type Turn = { role: "them" | "twin"; text: string };

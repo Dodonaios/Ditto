@@ -2,15 +2,17 @@ import { useEffect, useState } from "react";
 
 import { type Footprint, type TwinInfo, getJson } from "./api";
 import { DataView } from "./DataView";
+import { EvalView } from "./EvalView";
 import { Persona } from "./Persona";
 import { Twin } from "./Twin";
 
-type Step = "data" | "persona" | "twin";
+type Step = "data" | "persona" | "twin" | "eval";
 
 const STEPS: { key: Step; label: string }[] = [
   { key: "data", label: "1 Δεδομένα" },
   { key: "persona", label: "2 Persona Model" },
   { key: "twin", label: "3 Twin" },
+  { key: "eval", label: "4 Αξιολόγηση" },
 ];
 
 type State =
@@ -87,6 +89,7 @@ export function App() {
           {step === "data" && <DataView footprint={state.footprint} />}
           {step === "persona" && <Persona />}
           {step === "twin" && <Twin info={state.twin} />}
+          {step === "eval" && <EvalView />}
         </>
       )}
     </div>

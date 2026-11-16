@@ -12,6 +12,7 @@ import {
 } from "./api";
 
 type Mode = "chat" | "decision";
+type EngineKey = "llm" | "lora";
 
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
 type Bubble = { role: "them" | "twin"; text: string; answer?: number };
@@ -20,12 +21,26 @@ const REASONS: Record<string, string> = {
   no_llm_key: "Το twin χρειάζεται κλειδί LLM για να απαντήσει: βάλε το LLM_API_KEY στο .env και ξανασήκωσε το project.",
   no_persona: "Δεν υπάρχει ακόμα Persona Model για να μιλήσει το twin.",
   llm_error: "Το LLM δεν απάντησε. Δοκίμασε ξανά.",
+  no_model_server: "Δεν έχει οριστεί model server για το LoRA (TWIN_MODEL_ENDPOINT).",
+  model_server_error: "Ο model server του LoRA δεν απάντησε.",
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function WhyPanel({ why }: { why: Why | null }) {
+function WhyPanel({ why }: { why: Why | null | undefined }) {
   if (why === null) {
+    return (
+      <aside className="why">
+        <h3>Γιατί απάντησε έτσι</h3>
+        <p className="why-item">
+          Αυτή η απάντηση ήρθε από τη μηχανή LoRA: το Krikri, εκπαιδευμένο στους διαλόγους του. Δεν
+          διαβάζει Persona Model ούτε αναμνήσεις· ό,τι ξέρει είναι στα βάρη του, άρα δεν υπάρχει κάτι να
+          δείξει εδώ.
+        </p>
+      </aside>
+    );
+  }
+  if (why === undefined) {
     return (
       <aside className="why">
         <h3>Γιατί απάντησε έτσι</h3>
@@ -89,7 +104,8 @@ export function Twin({ info }: { info: TwinInfo }) {
   const [interlocutor, setInterlocutor] = useState<string>("");
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
-  const [whys, setWhys] = useState<Why[]>([]);
+  const [whys, setWhys] = useState<(Why | null)[]>([]);
+  const [engine, setEngine] = useState<EngineKey>("llm");
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -133,6 +149,7 @@ export function Twin({ info }: { info: TwinInfo }) {
       const response = await postJson<ChatResponse>("/api/chat", {
         interlocutor: interlocutor || null,
         mode,
+        engine,
         history,
         message,
       });
@@ -164,9 +181,10 @@ export function Twin({ info }: { info: TwinInfo }) {
   }
 
   const them = info.interlocutors.find((person) => person.id === interlocutor);
+  const canSend = engine === "lora" ? info.lora !== null : info.can_answer;
   return (
     <>
-      {!info.can_answer && <p className="notice">{REASONS.no_llm_key}</p>}
+      {!info.can_answer && engine === "llm" && <p className="notice">{REASONS.no_llm_key}</p>}
       <div className="twin">
         <section className="card chat">
           <div className="chat-head">
@@ -189,6 +207,16 @@ export function Twin({ info }: { info: TwinInfo }) {
                 </select>
               </div>
             </div>
+            {info.lora && (
+              <div className="mode" role="group" aria-label="Μηχανή">
+                <button className={engine === "llm" ? "active" : ""} onClick={() => setEngine("llm")}>
+                  LLM
+                </button>
+                <button className={engine === "lora" ? "active" : ""} onClick={() => setEngine("lora")}>
+                  LoRA
+                </button>
+              </div>
+            )}
             <div className="mode" role="group" aria-label="Λειτουργία">
               <button className={mode === "chat" ? "active" : ""} onClick={() => setMode("chat")}>
                 Chat
@@ -238,16 +266,16 @@ export function Twin({ info }: { info: TwinInfo }) {
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder={mode === "chat" ? "Μήνυμα" : "Π.χ. να δεχτώ δουλειά σε άλλη πόλη;"}
-              disabled={!info.can_answer}
+              disabled={!canSend}
               aria-label="Μήνυμα"
             />
-            <button className="send" disabled={!info.can_answer || busy || !draft.trim()}>
+            <button className="send" disabled={!canSend || busy || !draft.trim()}>
               Αποστολή
             </button>
           </form>
         </section>
 
-        <WhyPanel why={selected === null ? null : (whys[selected] ?? null)} />
+        <WhyPanel why={selected === null ? undefined : whys[selected]} />
       </div>
       <p className="hint" style={{ marginTop: 12 }}>
         Μνήμη: {info.memories} αναμνήσεις, αναζήτηση{" "}

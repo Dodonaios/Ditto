@@ -475,3 +475,24 @@ details.evidence > summary {
 .memory-author {
   color: var(--text-faint);
 }
+
+/* --- Step 4: evaluation ------------------------------------------------------ */
+
+.table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+}
+
+.table th,
+.table td {
+  text-align: left;
+  padding: 6px 14px 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--text-soft);
+  font-size: 13px;
+}
