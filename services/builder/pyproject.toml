@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ditto-builder"
+version = "0.0.1"
+description = "Ditto builder: build a twin from the page"
+requires-python = ">=3.12"
+# The pipeline steps it runs are installed from their own folders (see the Dockerfile).
+dependencies = [
+    "ditto-schema",
+    "ditto-llm",
+    "ditto-ingest",
+    "ditto-dataset",
+    "ditto-analyze",
+    "ditto-face",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.30,<1",
+    "python-multipart>=0.0.18,<1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
