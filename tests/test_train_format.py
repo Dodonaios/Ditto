@@ -61,15 +61,20 @@ def test_example_becomes_a_prompt_and_the_reply_to_learn():
 
 
 class FakeTokenizer:
-    """One token per character: enough to check lengths, masks and truncation."""
+    """One token per character: enough to check lengths, masks and truncation.
+
+    The chat template is rendered as text (token 1 per character), the reply is token 2.
+    """
 
     eos_token = "#"
 
     def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=True):
-        return [1] * sum(len(m["content"]) for m in messages)
+        # Asking for ids here breaks on transformers 5, which returns a dict instead.
+        assert tokenize is False
+        return "<" * sum(len(m["content"]) for m in messages)
 
     def __call__(self, text, add_special_tokens=False):
-        return {"input_ids": [2] * len(text)}
+        return {"input_ids": [1 if char == "<" else 2 for char in text]}
 
 
 def test_loss_is_taken_only_on_the_reply():

@@ -213,14 +213,38 @@ The replay test takes `--limit 20` to use fewer cases and `--no-judge` to skip t
 
 ### Training the LoRA
 
-This runs on a machine with an NVIDIA card, the latest NVIDIA driver and Docker Desktop with WSL 2. It is sized for 8 GB of GPU memory and 16 GB of RAM or more.
+This runs on a machine with an NVIDIA card. It is sized for 8 GB of GPU memory (an RTX 3060 Ti, for example) and 16 GB of RAM or more. It needs about 40 GB of free disk for the images and Krikri.
 
-1. Build the dataset: `docker compose run --rm dataset build`.
-2. Run `train-lora`. The first run downloads Krikri (about 16 GB). The result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`.
-3. Start `lora-server` on the same machine (port 8001).
-4. On the machine that runs the twin, set in `.env`: `TWIN_MODEL_ENDPOINT=http://<address of the GPU machine>:8001/v1`.
+**Once, on Windows:**
 
-The chat then gets an LLM / LoRA switch, and the replay test also measures the LoRA engine. If the card runs out of memory while training, lower `TRAIN_MAX_LENGTH` in `.env` (for example to 512).
+1. The latest NVIDIA driver.
+2. `wsl --update` in PowerShell as administrator, then restart.
+3. Docker Desktop, with "Use the WSL 2 based engine" turned on.
+4. Check that Docker sees the card. It should print the card's name:
+   ```
+   docker run --rm -it --gpus=all nvcr.io/nvidia/k8s/cuda-sample:nbody nbody -gpu -benchmark
+   ```
+
+**Training and the server**, in a normal PowerShell, inside the repo folder:
+
+| Step | Command |
+|---|---|
+| 1. Start the project. Without `.env` it uses the synthetic example. | `docker compose up --build -d` |
+| 2. Build the dataset. For the synthetic example it prints `examples=132`. | `docker compose run --rm dataset build` |
+| 3. Train the LoRA. The first run downloads Krikri (about 16 GB). At the end it prints `train_loss`. | `docker compose --profile lora run --rm train-lora` |
+| 4. Start the model server. `http://localhost:8001/health` should show `"lora": true`. | `docker compose --profile lora up -d lora-server` |
+| 5. Set `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` in `.env` and restart the twin. | `docker compose up -d` |
+
+The training result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. The chat gets an LLM / LoRA switch, and the replay test also measures the LoRA engine.
+
+If the twin runs on another machine, set `TWIN_MODEL_ENDPOINT=http://<address of the GPU machine>:8001/v1` there. The server has no password, so open it only on a local or private network.
+
+**Don't run `docker compose --profile lora up` without a service name.** It starts the training and the server together, and the card can't hold both.
+
+If something goes wrong:
+- **`CUDA out of memory`:** close anything else that uses the card, and set `TRAIN_MAX_LENGTH=512` in `.env`.
+- **It stops with `exit code 137`:** WSL ran out of RAM. Create `%UserProfile%\.wslconfig` with `[wsl2]` and `memory=24GB`, run `wsl --shutdown`, and reopen Docker Desktop.
+- **`no configuration file provided`:** PowerShell is not inside the repo folder.
 
 ## Data rules
 

@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from .lora import DEFAULT_BASE_MODEL, OUTPUT_DIR, setting
+from .lora import DEFAULT_BASE_MODEL, OUTPUT_DIR, load_base_model, prompt_text, setting
 
 
 def create_app(root: Path):
@@ -24,21 +24,12 @@ def create_app(root: Path):
     from fastapi import FastAPI
     from peft import PeftModel
     from pydantic import BaseModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import AutoTokenizer
 
     adapter = root / "models" / OUTPUT_DIR
     base_model = setting("BASE_MODEL", DEFAULT_BASE_MODEL)
     tokenizer = AutoTokenizer.from_pretrained(str(adapter) if adapter.is_dir() else base_model)
-    model = AutoModelForCausalLM.from_pretrained(
-        base_model,
-        quantization_config=BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
-        ),
-        device_map="auto",
-    )
+    model = load_base_model(base_model)
     with_adapter = adapter.is_dir()
     if with_adapter:
         model = PeftModel.from_pretrained(model, str(adapter))
@@ -65,20 +56,21 @@ def create_app(root: Path):
     @app.post("/v1/chat/completions")
     def chat_completions(request: ChatCompletionRequest) -> dict:
         messages = [message.model_dump() for message in request.messages]
-        inputs = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, return_tensors="pt"
+        inputs = tokenizer(
+            prompt_text(tokenizer, messages), add_special_tokens=False, return_tensors="pt"
         ).to(model.device)
+        prompt_length = inputs["input_ids"].shape[-1]
         sample = request.temperature > 0
         with lock, torch.inference_mode():
             output = model.generate(
-                inputs,
+                **inputs,
                 max_new_tokens=min(request.max_tokens, 512),
                 do_sample=sample,
                 temperature=request.temperature if sample else None,
                 top_p=0.9 if sample else None,
                 pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
             )
-        text = tokenizer.decode(output[0][inputs.shape[-1] :], skip_special_tokens=True)
+        text = tokenizer.decode(output[0][prompt_length:], skip_special_tokens=True)
         return {
             "id": f"chatcmpl-{int(time.time() * 1000)}",
             "object": "chat.completion",
