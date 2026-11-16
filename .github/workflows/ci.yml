@@ -31,7 +31,7 @@ jobs:
         run: >
           pip install -r requirements-dev.txt
           ./shared/schema ./shared/llm
-          ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/twin
+          ./services/ingest ./services/dataset ./services/analyze ./services/train ./services/twin ./eval
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest

@@ -60,7 +60,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command")
     sub.add_parser("check", help="verify that the expected data folders are mounted")
     sub.add_parser("lora", help="train the LoRA adapter (needs a GPU)")
+    sub.add_parser("serve", help="serve Krikri with the LoRA on the OpenAI chat API (needs a GPU)")
     args = parser.parse_args(argv)
+    if args.command == "serve":
+        from . import serve
+
+        serve.serve()
+        return 0
     return run_lora() if args.command == "lora" else check()
 
 

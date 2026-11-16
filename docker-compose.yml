@@ -31,10 +31,15 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      # Η δεύτερη μηχανή: ο server που σερβίρει το Krikri με το LoRA (βλ. lora-server).
+      TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
+      TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
     volumes:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/eval:/data/eval:ro
+      - ./demo/persona/eval:/precomputed-eval:ro
       # Το ευρετήριο της μνήμης: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται σε κάθε εκκίνηση.
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/memory:/data/memory
     depends_on:
@@ -148,6 +153,30 @@ services:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models
 
+  # Το replay test: το μόνο βήμα που διαβάζει το held-out μέρος. Θέλει κλειδί LLM και κοστίζει.
+  #   docker compose run --rm eval replay
+  eval:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/twin/Dockerfile
+    user: root
+    entrypoint: ["python", "-m", "ditto_eval"]
+    command: ["replay"]
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      TWIN_EFFORT: ${TWIN_EFFORT:-}
+      TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
+      TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/memory:/data/memory
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/eval:/data/eval
+
   # Το training του LoRA. Χτίζεται και τρέχει μόνο στο μηχάνημα με την GPU:
   #   docker compose --profile lora run --rm train-lora
   train-lora:
@@ -165,6 +194,31 @@ services:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/datasets:/data/datasets:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models
       # Το base model κατεβαίνει μία φορά και μένει εδώ.
+      - hf-cache:/hf-cache
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Ο model server της δεύτερης μηχανής: Krikri με το LoRA, στο μηχάνημα με την GPU.
+  #   docker compose --profile lora up lora-server
+  # Στο μηχάνημα του twin: TWIN_MODEL_ENDPOINT=http://<διεύθυνση του μηχανήματος με την GPU>:8001/v1
+  lora-server:
+    profiles: [lora]
+    build:
+      context: .
+      dockerfile: services/train/Dockerfile.gpu
+    command: ["serve"]
+    ports:
+      - "8001:8001"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      BASE_MODEL: ${BASE_MODEL:-}
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/models:/data/models:ro
       - hf-cache:/hf-cache
     deploy:
       resources:

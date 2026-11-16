@@ -8,7 +8,8 @@ WORKDIR /app
 COPY shared/schema /app/shared/schema
 COPY shared/llm /app/shared/llm
 COPY services/twin /app/services/twin
-RUN pip install --no-cache-dir /app/shared/schema /app/shared/llm /app/services/twin
+COPY eval /app/eval
+RUN pip install --no-cache-dir /app/shared/schema /app/shared/llm /app/services/twin /app/eval
 
 # The embedding model of the memory is downloaded once, here, from Hugging Face.
 # After the build the twin needs no network and no key to search its memory.
