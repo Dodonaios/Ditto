@@ -56,6 +56,13 @@ class FakeLLM:
                 ],
             )
         memories = re.findall(r"^\[(r\d+)\]", prompt, flags=re.MULTILINE)
+        if schema is engine.WrittenPiece:
+            return engine.WrittenPiece(
+                subject="  Το ενοίκιο ",
+                body="  Καλησπέρα,\nθα αργήσω λίγο.\n",
+                persona_used=["s1", "k1"],
+                memories_used=memories[:1],
+            )
         return engine.TwinAnswer(
             messages=["ela", "  ", "nai re"],
             persona_used=["d1", "[s1]", "d1", "zz9"],
@@ -230,6 +237,85 @@ def test_prompt_never_holds_anything_held_out(root):
     assert all(everything.count(content) == 1 for content in held)
 
 
+def test_memory_search_can_keep_to_some_sources(root):
+    index = MemoryIndex(memories_of(root))
+
+    found = index.search("ενοίκιο σπίτι δουλειά", limit=20, sources={"email"})
+
+    assert found and all(memory.source == "email" for memory in found)
+    assert index.search("ενοίκιο", sources=set()) == []
+
+
+# --- Writing ------------------------------------------------------------------
+
+
+def test_twin_writes_an_email_from_samples_of_its_own_emails(root):
+    state = engine.load_state(root, None)
+    llm = FakeLLM()
+    request = engine.WriteRequest(recipient="stelios", kind="email", task="θα λείπω την Παρασκευή")
+
+    result = engine.write(state, llm, request)
+
+    assert result["kind"] == "email"
+    assert result["subject"] == "Το ενοίκιο" and result["body"] == "Καλησπέρα,\nθα αργήσω λίγο."
+    assert [item["id"] for item in result["why"]["persona"]] == ["s1", "k1"]
+    system, prompt = llm.calls[-1]
+    assert "# How to write" in system and "# How to answer" not in system
+    assert prompt.startswith("Write an email.\nTo: Στέλιος Ράπτης (id: stelios).\n")
+    assert "What it should say: θα λείπω την Παρασκευή" in prompt
+    # The samples are the person's own emails, and they show only what the person wrote.
+    samples = engine.samples(state, request)
+    assert len(samples) == engine.SAMPLES
+    assert all(m.source == "email" and any(line.is_subject for line in m.lines) for m in samples)
+    for memory in samples:
+        assert f"[{memory.id}] your email" in prompt
+    shown = {m["id"] for m in result["why"]["memories"]}
+    assert {m.id for m in samples} <= shown
+
+
+def test_samples_follow_the_kind_and_prefer_the_recipient(root):
+    state = engine.load_state(root, None)
+
+    message = engine.samples(
+        state, engine.WriteRequest(recipient="myrto", kind="message", task="x")
+    )
+    note = engine.samples(state, engine.WriteRequest(kind="note", task="ποδήλατο"))
+
+    assert all(memory.source == "whatsapp" for memory in message)
+    with_myrto = [any(line.author == "myrto" for line in m.lines) for m in message]
+    assert with_myrto[0]
+    assert all(memory.source in {"note", "document"} for memory in note)
+
+
+def test_a_note_is_to_yourself_and_has_no_subject(root):
+    state = engine.load_state(root, None)
+    llm = FakeLLM()
+
+    result = engine.write(state, llm, engine.WriteRequest(kind="note", task="τι έμαθα"))
+
+    assert result["subject"] == ""
+    assert "Write a note or a short text.\nTo: yourself." in llm.calls[-1][1]
+
+
+def test_writing_never_shows_anything_held_out(root):
+    split = load_split(root / "split")
+    held = [
+        m.content
+        for m in read_messages(root / "normalized")
+        if not split.in_train(m.conversation_id, m.sequence) and len(m.content) > 25
+    ]
+    state = engine.load_state(root, None)
+    llm = FakeLLM()
+    for kind in ("email", "message", "note"):
+        for recipient in (None, "myrto", "stelios"):
+            engine.write(
+                state, llm, engine.WriteRequest(recipient=recipient, kind=kind, task="γεια")
+            )
+
+    everything = "\n".join(system + prompt for system, prompt in llm.calls)
+    assert held and not any(content in everything for content in held)
+
+
 def test_stranger_is_not_given_a_name(root):
     state = engine.load_state(root, None)
     llm = FakeLLM()
@@ -263,6 +349,21 @@ def test_twin_api_without_and_with_a_key(root, monkeypatch):
     assert client.post("/chat", json={"message": "  "}).json()["reason"] == "empty_message"
 
 
+def test_write_api(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    task = {"recipient": "stelios", "kind": "email", "task": "θα λείπω"}
+    assert client.post("/write", json=task).json() == {"available": False, "reason": "no_llm_key"}
+
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: FakeLLM())
+    body = client.post("/write", json=task).json()
+    assert body["available"] and body["subject"] == "Το ενοίκιο" and body["why"]["memories"]
+    empty = client.post("/write", json={**task, "task": "  "}).json()
+    assert empty["reason"] == "empty_message"
+    assert client.post("/write", json={**task, "kind": "poem"}).status_code == 422
+
+
 def test_twin_api_before_there_is_a_persona(root):
     from ditto_twin import app as twin_app
 
@@ -271,3 +372,4 @@ def test_twin_api_before_there_is_a_persona(root):
 
     assert client.get("/twin").json() == {"available": False}
     assert client.post("/chat", json={"message": "ela"}).json()["reason"] == "no_persona"
+    assert client.post("/write", json={"task": "x"}).json()["reason"] == "no_persona"

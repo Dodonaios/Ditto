@@ -10,7 +10,7 @@ from ditto_eval.judge import Verdict
 from ditto_eval.replay import PlainAnswer
 from ditto_llm.openai import OpenAILLM
 from ditto_schema.persona import PersonaSections
-from ditto_twin.engine import TwinAnswer
+from ditto_twin.engine import TwinAnswer, WrittenPiece
 
 # Built at runtime so this file does not itself look like it holds a key.
 OPENAI_KEY = "sk-" + "proj-" + "x" * 24
@@ -43,7 +43,9 @@ def test_explicit_provider_and_model_win(env):
         ditto_llm.from_env()
 
 
-@pytest.mark.parametrize("schema", [PersonaSections, TwinAnswer, Verdict, PlainAnswer])
+@pytest.mark.parametrize(
+    "schema", [PersonaSections, TwinAnswer, WrittenPiece, Verdict, PlainAnswer]
+)
 def test_every_schema_we_ask_for_is_valid_in_strict_mode(schema):
     def objects(node):
         if isinstance(node, dict):

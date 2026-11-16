@@ -1,8 +1,9 @@
 """The basic engine of the twin: a large LLM, the Persona Model and the memory (PLAN.md 6.2).
 
-Each answer comes with its reasons: which items of the Persona Model shaped it
-and which memories were recalled. Inside the conversation the twin never points
-at them; they are shown next to it.
+It answers in a chat, decides when given a dilemma, and writes a whole piece (an
+email, a message, a note) when asked to. Each result comes with its reasons:
+which items of the Persona Model shaped it and which memories were recalled.
+Inside the conversation the twin never points at them; they are shown next to it.
 """
 
 import os
@@ -52,6 +53,9 @@ This is your Persona Model. Each item has an id in brackets.
 ## How you decide
 {decision_patterns}
 
+{rules}"""
+
+CHAT_RULES = """\
 # How to answer
 
 - Write exactly as {name} writes to the person in front of you: the same language \
@@ -78,6 +82,42 @@ items you applied, in `memories_used` the ids of the memories you drew on. List 
 the ones that really shaped it; either list may be empty.
 """
 
+WRITE_RULES = """\
+# How to write
+
+You are asked to write something yourself, as {name}: an email, a chat message or a \
+note. Write it the way {name} writes that kind of text to that person.
+
+- You are shown samples of that kind of text that {name} wrote. Take from them how \
+{name} writes it: language and script, length, greeting and sign-off, paragraphs, case, \
+punctuation and tone. Use the style profile whose audience is the recipient; if there \
+is none, the one for "everyone". Do not copy the samples.
+- For an email, put the subject line {name} would write in `subject`. For anything \
+else leave `subject` empty.
+- Put only the text itself in `body`, with the line breaks {name} would use. If {name} \
+would send a chat message as several short messages, put each one on its own line. \
+No comments about the text, no alternatives, no placeholders like [name].
+- The memories and samples are things you remember, not documents. Never mention \
+memories, a Persona Model, data or sources.
+- Stay inside what {name} knows. If the task needs something you do not know, write \
+around it the way {name} would: ask, or keep it vague. Never invent facts, names, \
+dates or events.
+- You know nothing that happened after {snapshot}.
+
+Then report what shaped the text: in `persona_used` the ids of the Persona Model items \
+you applied, in `memories_used` the ids of the memories and samples you drew on. List \
+only the ones that really shaped it; either list may be empty.
+"""
+
+# What each kind of text is called in the prompt, and where samples of it come from.
+WRITE_KINDS: dict[str, tuple[str, set[str]]] = {
+    "email": ("an email", {"email"}),
+    "message": ("a chat message", {"whatsapp"}),
+    "note": ("a note or a short text", {"note", "document"}),
+}
+SAMPLES = 3
+WRITE_MEMORIES = 5
+
 
 class TwinAnswer(BaseModel):
     """What the LLM returns for one turn."""
@@ -85,6 +125,17 @@ class TwinAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     messages: list[str]
+    persona_used: list[str]
+    memories_used: list[str]
+
+
+class WrittenPiece(BaseModel):
+    """What the LLM returns when it writes a whole piece."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject: str
+    body: str
     persona_used: list[str]
     memories_used: list[str]
 
@@ -100,6 +151,12 @@ class ChatRequest(BaseModel):
     engine: Literal["llm", "lora"] = "llm"  # the basic engine, or Krikri with the LoRA
     history: list[Turn] = []
     message: str
+
+
+class WriteRequest(BaseModel):
+    recipient: str | None = None  # a person id from the data, or None for nobody in particular
+    kind: Literal["email", "message", "note"] = "email"
+    task: str
 
 
 @dataclass
@@ -136,7 +193,7 @@ class TwinState:
                 items[f"{prefix}{number}"] = (section, text, shown)
         return items
 
-    def system_prompt(self) -> str:
+    def system_prompt(self, rules: str = CHAT_RULES) -> str:
         sections: dict[str, list[str]] = {section: [] for section in SECTION_PREFIX}
         for item_id, (section, text, _shown) in self.persona_items().items():
             sections[section].append(f"[{item_id}] {text}")
@@ -144,6 +201,7 @@ class TwinState:
         return SYSTEM.format(
             name=self.name,
             snapshot=snapshot,
+            rules=rules.format(name=self.name, snapshot=snapshot),
             **{
                 section: "\n".join(lines) or "(nothing known)"
                 for section, lines in sections.items()
@@ -249,36 +307,123 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
         state.system_prompt(), build_prompt(state, request, memories), TwinAnswer, effort=effort
     )
 
-    items = state.persona_items()
-    used_memories = {memory_id.strip("[] ") for memory_id in result.memories_used}
-    used_items = dict.fromkeys(i.strip("[] ") for i in result.persona_used)
     return {
         "available": True,
         "engine": llm.name,
         "messages": [m.strip() for m in result.messages if m.strip()][:MAX_MESSAGES],
-        "why": {
-            "persona": [
-                {"id": item_id, "section": items[item_id][0], "text": items[item_id][2]}
-                for item_id in used_items
-                if item_id in items
-            ],
-            "memories": [
-                {
-                    "id": memory.id,
-                    "used": memory.id in used_memories,
-                    "source": memory.source,
-                    "title": memory.title,
-                    "date": memory.timestamp.date().isoformat(),
-                    "lines": [
-                        {
-                            "author": state.participants.name(line.author),
-                            "is_subject": line.is_subject,
-                            "text": line.text,
-                        }
-                        for line in memory.lines
-                    ],
-                }
-                for memory in memories
-            ],
-        },
+        "why": explain(state, result.persona_used, result.memories_used, memories),
+    }
+
+
+def explain(
+    state: TwinState, persona_used: list[str], memories_used: list[str], memories: list[Memory]
+) -> dict:
+    """The "why" beside an answer: the Persona Model items it applied and what it recalled."""
+    items = state.persona_items()
+    used_memories = {memory_id.strip("[] ") for memory_id in memories_used}
+    used_items = dict.fromkeys(i.strip("[] ") for i in persona_used)
+    return {
+        "persona": [
+            {"id": item_id, "section": items[item_id][0], "text": items[item_id][2]}
+            for item_id in used_items
+            if item_id in items
+        ],
+        "memories": [
+            {
+                "id": memory.id,
+                "used": memory.id in used_memories,
+                "source": memory.source,
+                "title": memory.title,
+                "date": memory.timestamp.date().isoformat(),
+                "lines": [
+                    {
+                        "author": state.participants.name(line.author),
+                        "is_subject": line.is_subject,
+                        "text": line.text,
+                    }
+                    for line in memory.lines
+                ],
+            }
+            for memory in memories
+        ],
+    }
+
+
+def samples(state: TwinState, request: WriteRequest) -> list[Memory]:
+    """Texts of this kind that the person wrote, to write the way they do.
+
+    Only memories with a line of the person's own count. The closest to the task
+    come first, those with the same recipient before the rest; when nothing is
+    close, the most recent ones.
+    """
+    _, sources = WRITE_KINDS[request.kind]
+    own = [
+        memory
+        for memory in state.index.memories
+        if memory.source in sources and any(line.is_subject for line in memory.lines)
+    ]
+    found = [m for m in state.index.search(request.task, limit=20, sources=sources) if m in own]
+    found += sorted((m for m in own if m not in found), key=lambda m: m.timestamp, reverse=True)
+    if request.recipient:
+        with_them = {
+            memory.conversation_id
+            for memory in own
+            if any(line.author == request.recipient for line in memory.lines)
+        }
+        found.sort(key=lambda memory: memory.conversation_id not in with_them)  # stable
+    return found[:SAMPLES]
+
+
+def _sample_block(memory: Memory, state: TwinState) -> str:
+    """A sample shows only what the person wrote."""
+    what = memory.source + (f" «{memory.title}»" if memory.title else "")
+    others = sorted(
+        {state.participants.name(line.author) for line in memory.lines if not line.is_subject}
+    )
+    with_them = f" (with {', '.join(others)})" if others else ""
+    lines = "\n".join(f"  {line.text}" for line in memory.lines if line.is_subject)
+    return f"[{memory.id}] your {what}{with_them}, {memory.timestamp:%Y-%m-%d}\n{lines}"
+
+
+def build_write_prompt(
+    state: TwinState, request: WriteRequest, examples: list[Memory], memories: list[Memory]
+) -> str:
+    what, _ = WRITE_KINDS[request.kind]
+    if request.recipient in state.interlocutors:
+        who = f"{state.participants.name(request.recipient)} (id: {request.recipient})"
+    elif request.kind == "note":
+        who = "yourself"
+    else:
+        who = "someone you do not know"
+    shown = "\n\n".join(_sample_block(memory, state) for memory in examples)
+    remembered = "\n\n".join(_memory_block(memory, state) for memory in memories)
+    return (
+        f"Write {what}.\n"
+        f"To: {who}.\n"
+        f"What it should say: {request.task}\n\n"
+        f"Samples of what you wrote yourself:\n\n{shown or '(none)'}\n\n"
+        "Things you remember that may bear on this (some may not matter):\n\n"
+        f"{remembered or '(nothing comes to mind)'}\n\n"
+        f"Write it now as {state.name}."
+    )
+
+
+def write(state: TwinState, llm: LLM, request: WriteRequest) -> dict:
+    """A whole piece in the person's hand, with what explains it."""
+    examples = samples(state, request)
+    memories = [m for m in state.index.search(request.task, WRITE_MEMORIES) if m not in examples]
+    effort = os.environ.get("TWIN_EFFORT", "").strip() or "medium"
+    result = llm.structured(
+        state.system_prompt(WRITE_RULES),
+        build_write_prompt(state, request, examples, memories),
+        WrittenPiece,
+        effort=effort,
+    )
+    return {
+        "available": True,
+        "engine": llm.name,
+        "kind": request.kind,
+        "subject": result.subject.strip() if request.kind == "email" else "",
+        "body": result.body.strip(),
+        "why": explain(state, result.persona_used, result.memories_used, [*examples, *memories]),
     }
