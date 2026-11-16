@@ -166,6 +166,33 @@ h3 {
 
 /* --- Header and the steps ------------------------------------------------- */
 
+.switch {
+  display: flex;
+  background: var(--surface-sunk);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.switch button {
+  border: none;
+  background: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.switch button.active {
+  background: var(--violet-soft);
+  color: var(--violet-text);
+}
+
+.switch button:disabled {
+  cursor: progress;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -1239,4 +1266,69 @@ table.consent input[type="checkbox"] {
   to {
     opacity: 0;
   }
+}
+
+.drop.big {
+  padding: 46px 16px;
+}
+
+.drop-title {
+  font-family: var(--serif);
+  font-size: 19px;
+  color: var(--text-soft);
+  margin-bottom: 4px;
+}
+
+.uploads {
+  list-style: none;
+  padding-left: 0;
+}
+
+.uploads li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.upload-mark {
+  width: 14px;
+  color: var(--success);
+}
+
+.uploads .bad .upload-mark {
+  color: var(--danger);
+}
+
+.upload-name {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.upload-what {
+  margin-left: auto;
+  color: var(--text-faint);
+  text-align: right;
+}
+
+details.advanced {
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+details.advanced summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+
+.storage {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.ghost.danger {
+  border-color: rgba(240, 149, 149, 0.4);
+  color: var(--danger);
 }
