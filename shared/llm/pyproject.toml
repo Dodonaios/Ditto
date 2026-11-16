@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ditto-llm"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ditto provider-agnostic LLM interface"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.7,<3", "anthropic>=2,<3"]
+dependencies = ["pydantic>=2.7,<3", "anthropic>=2,<3", "openai>=3,<4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
