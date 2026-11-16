@@ -42,8 +42,12 @@ services:
       - ./demo/persona/eval:/precomputed-eval:ro
       # Το ευρετήριο της μνήμης: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται σε κάθε εκκίνηση.
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/memory:/data/memory
+      # Το πορτρέτο και τα σημεία του προσώπου, για το 3D πρόσωπο της σελίδας.
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/face:/data/face:ro
     depends_on:
       demo-analyze:
+        condition: service_completed_successfully
+      demo-face:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -110,6 +114,16 @@ services:
       demo-split:
         condition: service_completed_successfully
 
+  # Το πρόσωπο του συνθετικού παραδείγματος, από τις φωτογραφίες του Instagram του.
+  demo-face:
+    build:
+      context: .
+      dockerfile: services/face/Dockerfile
+    command: ["run"]
+    volumes:
+      - ./demo/persona/raw:/data/raw:ro
+      - ./.demo-out/${SUBJECT_ID:-subject_01}/face:/data/face
+
   # --- Βήματα της pipeline: docker compose run --rm <service> ------------------
 
   ingest:
@@ -142,6 +156,17 @@ services:
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
+
+  # Βρίσκει τον άνθρωπο στις φωτογραφίες των exports του και κρατά μόνο το δικό του πορτρέτο.
+  # Τα πρόσωπα των άλλων δεν γράφονται πουθενά. Τυπώνει μόνο μετρήσεις.
+  face:
+    profiles: [pipeline]
+    build:
+      context: .
+      dockerfile: services/face/Dockerfile
+    volumes:
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/raw:/data/raw:ro
+      - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/face:/data/face
 
   # Ελαφρύ image, μόνο για τον έλεγχο φακέλων. Το training γίνεται με το train-lora.
   train:
