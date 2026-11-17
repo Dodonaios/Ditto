@@ -74,13 +74,119 @@ code {
   padding: 1px 5px;
 }
 
-.page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 22px 18px 56px;
+/* The page: a slim sidebar and the screen beside it. */
+.shell {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  min-height: 100vh;
   /* Its own layer, so the backdrop (z-index -1) sits above the body's background. */
   position: relative;
   isolation: isolate;
+}
+
+.page {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 22px 18px 56px;
+  min-width: 0;
+}
+
+.rail {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 0;
+  background: rgba(26, 25, 34, 0.86);
+  border-right: 1px solid var(--border);
+}
+
+.rail-logo {
+  border: none;
+  background: none;
+  padding: 4px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.rail-item {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.rail-item:hover {
+  color: var(--text-soft);
+  background: var(--surface-soft);
+}
+
+.rail-item.active {
+  background: var(--violet-soft);
+  color: var(--violet-text);
+}
+
+@media (max-width: 700px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail {
+    position: sticky;
+    z-index: 2;
+    height: auto;
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .rail-logo {
+    margin: 0 10px 0 0;
+  }
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.crumb {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-faint);
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.crumb:hover {
+  color: var(--violet-text);
+}
+
+.crumb-sep {
+  color: var(--text-ghost);
+}
+
+.crumb-here {
+  font-family: var(--serif);
+  font-size: 20px;
 }
 
 h2 {
@@ -114,7 +220,8 @@ h3 {
 }
 
 .card {
-  background: var(--surface);
+  /* A little see-through, so the soft Ditto behind the page shows through, as through glass. */
+  background: rgba(30, 29, 40, 0.84);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px 18px;
@@ -169,63 +276,19 @@ h3 {
 
 /* --- Header and the steps ------------------------------------------------- */
 
-.switch {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  background: var(--surface-sunk);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px;
-}
-
-/* The pill that slides under the chosen side. */
-.switch::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 3px);
-  border-radius: 999px;
-  background: var(--violet-soft);
-  box-shadow: inset 0 0 0 1px rgba(159, 151, 240, 0.25);
-  transition: transform 0.45s cubic-bezier(0.3, 1.3, 0.5, 1);
-}
-
-.switch[data-active="own"]::before {
-  transform: translateX(100%);
-}
-
-.switch button {
-  position: relative;
-  border: none;
-  background: none;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  color: var(--text-faint);
-  cursor: pointer;
-  transition: color 0.3s ease;
-}
-
-.switch button.active {
-  color: var(--violet-text);
-}
-
 /* While the other side's data comes in: the page dims a little, only if it takes a moment. */
 .hero > *,
 .stage {
   transition: opacity 0.2s ease;
 }
 
-.page.switching .hero > *,
-.page.switching .stage {
+.shell.switching .hero > *,
+.shell.switching .stage {
   opacity: 0.55;
   transition-delay: 0.12s;
 }
 
-.page.switching .switch {
+.shell.switching .rail {
   cursor: progress;
 }
 
@@ -1403,6 +1466,36 @@ details.advanced summary {
   -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 0%, transparent 75%);
 }
 
+/* Ditto, big and out of focus, in the middle of the screen beside the sidebar. */
+.backdrop-ditto,
+.backdrop-glow {
+  position: absolute;
+  left: calc(50% + 32px);
+  top: 52%;
+  transform: translate(-50%, -50%);
+}
+
+.backdrop-ditto {
+  width: min(92vmin, 960px);
+  aspect-ratio: 180 / 164;
+  background: center / contain no-repeat;
+  opacity: 0.34;
+}
+
+.backdrop-glow {
+  width: min(110vmin, 1150px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(159, 151, 240, 0.2), rgba(159, 151, 240, 0) 80%);
+}
+
+@media (max-width: 700px) {
+  .backdrop-ditto,
+  .backdrop-glow {
+    left: 50%;
+  }
+}
+
 .backdrop-grain {
   position: absolute;
   inset: 0;
@@ -1591,4 +1684,307 @@ html[data-motion="swap"]::view-transition-new(stage) {
 
 .proposals .tag {
   margin-top: 4px;
+}
+
+/* --- The twins, each a profile (Profiles.tsx) --------------------------------- */
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: rgba(30, 29, 40, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  text-align: left;
+  color: inherit;
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.profile-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.profile-card.demo {
+  border-color: rgba(233, 220, 195, 0.45);
+}
+
+.profile-card.active {
+  box-shadow: 0 0 0 1px var(--violet);
+}
+
+.profile-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.profile-head .portrait {
+  width: 52px;
+  height: 52px;
+}
+
+.profile-ditto {
+  width: 52px;
+  display: flex;
+  justify-content: center;
+}
+
+.profile-name {
+  font-family: var(--serif);
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+
+.profile-head .tag + .tag {
+  margin-left: 6px;
+}
+
+.tag.open {
+  background: transparent;
+  color: var(--violet-text);
+  border: 1px solid rgba(159, 151, 240, 0.4);
+}
+
+.profile-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+}
+
+.profile-figures .figure-value {
+  font-size: 18px;
+}
+
+.profile-style {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) 36px;
+  gap: 6px 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.profile-style .value {
+  text-align: right;
+  color: var(--text-soft);
+}
+
+.mini-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.mini-bar i {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+}
+
+.mini-bar i.sand {
+  background: var(--sand);
+}
+
+.mini-bar.inline {
+  display: inline-block;
+  width: 42px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.profile-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.profile-progress .hint {
+  margin: 0;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.profile-actions .send,
+.profile-actions .ghost {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.link {
+  border: none;
+  background: none;
+  padding: 0;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.link.danger:hover {
+  color: var(--danger);
+}
+
+.profile-card.new {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 210px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: rgba(30, 29, 40, 0.55);
+  cursor: pointer;
+  font: inherit;
+}
+
+form.profile-card.new {
+  cursor: default;
+}
+
+.profile-card.new input {
+  width: 100%;
+  background: var(--surface-sunk);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 8px 14px;
+}
+
+.profile-card.new .profile-actions {
+  margin-top: 0;
+}
+
+.new-plus {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+
+.compare-teaser {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--violet);
+}
+
+.compare-teaser > div {
+  flex: 1;
+  color: var(--text);
+}
+
+/* --- Side by side (Compare.tsx) ---------------------------------------------- */
+
+.compare-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.compare-form select {
+  background: var(--surface-sunk);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.compare-form .composer {
+  flex-basis: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.compare-form .composer input {
+  flex: 1;
+  background: var(--surface-sunk);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 9px 16px;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+@media (max-width: 700px) {
+  .compare-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.compare-side.twin {
+  border-color: rgba(233, 220, 195, 0.5);
+}
+
+.compare-line {
+  margin: 0 0 6px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.compare-side.twin .compare-line {
+  background: var(--violet-soft);
+  color: var(--violet-text);
+}
+
+/* --- The style fingerprint (StyleCard.tsx) ------------------------------------ */
+
+.style-card h3 {
+  margin-bottom: 2px;
+}
+
+.style-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.style-table th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-ghost);
+  padding: 0 4px 6px;
+}
+
+.style-table td {
+  padding: 5px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.style-who {
+  color: var(--text);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

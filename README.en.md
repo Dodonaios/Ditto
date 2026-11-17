@@ -44,7 +44,9 @@ docker compose run --rm demo-analyze run
 
 ## What you will see
 
-The page follows the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
+The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has and how the person writes, or how far it is from ready. The sidebar leads to the twins, to the **comparison**, and to the fidelity of the twin that is open.
+
+A twin opens on the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
 | Step | What it shows | Needs an LLM key? |
 |---|---|---|
@@ -62,7 +64,10 @@ The page follows the path from raw data to answers. In step 0 the twin is built 
 - **Style per audience.** The same person writes greeklish to friends, proper Greek to their mother and careful prose in emails. So does the twin.
 - **Bursts of messages.** The twin sends three short messages instead of one long one, when that is how the person writes.
 - **It answers, writes and decides.** In decision mode it takes a position on a dilemma, using the person's decision patterns. In write mode it writes a whole email, message or note the way the person would write it to that recipient, with texts of the same kind that the person wrote as samples.
-- **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
+- **Style fingerprint.** For each person they write to: how often in Greeklish, how many words, how many messages in a row, how many capitals and emoji. Measured from their messages, without an LLM, and shown only as numbers.
+- **Many twins.** Each twin is a profile with its own data, memory and face. You open any of them without a restart, and delete any of them.
+- **Comparison.** The same dilemma to a twin and to the baseline (the same LLM, told only the name), or to two twins, side by side.
+- **Explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
 - **Two engines, and both together.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs. Together, the LoRA writes three answers in the person's voice and the LLM picks the one they would send.
 - **Built from the page.** No command line: upload the exports (WhatsApp zip, `.mbox`, Instagram zip, documents), choose who you are and who has consented from the names found, and press "Build". Before the analysis you see the estimated cost. Without `DATA_DIR` it rebuilds the synthetic persona.
@@ -158,7 +163,7 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 - Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
 - A person always starts the pipeline on real data, from the command line or from step 0 of the page.
-- Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. It is deleted from the page ("delete all my data") or with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
+- Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page ("Διαγραφή" on its card), and all of them with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
 - The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip only the photos are written; other people's messages and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
 
@@ -173,7 +178,7 @@ What has and has not been verified, as of 17 November 2026:
 
 ## With your own data
 
-**From the page, with no setup:** press **"Το δικό μου twin"** ("my own twin") at the top right. In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you press "delete all my data". The switch moves between Aris and your own twin without a restart.
+**From the page, with no setup:** on the twins screen, open **"Το δικό μου twin"** ("my own twin") or make one with **"Νέο twin"** ("new twin"). In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you delete it. You move from one twin to another without a restart.
 
 **With your own folder (`DATA_DIR`), from the command line:**
 

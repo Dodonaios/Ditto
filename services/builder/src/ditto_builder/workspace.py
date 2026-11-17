@@ -1,17 +1,21 @@
-"""Where the builder reads and writes: the workspace the page shows (ditto_schema.workspace).
+"""Where the builder reads and writes: the twin the page shows (ditto_schema.workspace).
 
 - **demo**: the synthetic persona. Its raw exports and consent list come from the repo,
   read-only, and are copied into its workspace (`.demo-out`) before each build. Nothing can
   be uploaded there.
-- **own**: your own data, outside the repo: a Docker volume, or the DATA_DIR folder when it is
-  set. Exports are uploaded into its `raw/`, the consent list goes to its `consent/`.
+- **own**: one of your own twins, outside the repo: a folder of its own in a Docker volume,
+  or in the DATA_DIR folder when it is set. Exports are uploaded into its `raw/`, the consent
+  list goes to its `consent/`.
 
 Either way the pipeline steps get one data root with the usual folder names.
 """
 
+import json
 import os
+import secrets
 import shutil
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ditto_schema import workspace
@@ -59,16 +63,43 @@ def own_is_folder() -> bool:
 
 
 def current() -> Workspace:
-    if workspace.active() == workspace.OWN:
-        return Workspace(workspace.OWN, workspace.own_root(), None)
+    shown = workspace.active()
+    if shown != workspace.DEMO:
+        return Workspace(workspace.OWN, workspace.own_root(shown), None)
     demo = Path(os.environ.get("DITTO_BUILD_DEMO", "/demo"))
     return Workspace(workspace.DEMO, workspace.demo_root(), demo)
 
 
-def forget_own() -> None:
-    """Delete everything of your own data: exports, consent list, everything built from them.
-    Only for the Docker volume; a DATA_DIR folder is the person's own to manage."""
-    folder = workspace.own_root()
+MAX_LABEL = 60
+
+
+def create_profile(label: str) -> str:
+    """A new, empty twin of your own, with the name you gave it. Returns its id."""
+    name = " ".join(label.split())[:MAX_LABEL] or "Νέο twin"
+    while True:
+        profile = f"twin-{secrets.token_hex(3)}"
+        folder = workspace.own_root(profile)
+        if not folder.exists():
+            break
+    for sub in FOLDERS:
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    made = {"label": name, "created": datetime.now(UTC).isoformat(timespec="seconds")}
+    (folder / workspace.PROFILE_FILE).write_text(json.dumps(made, ensure_ascii=False), "utf-8")
+    return profile
+
+
+def forget_profile(profile: str) -> None:
+    """Delete one of your twins: exports, consent list, everything built from them.
+    Only in the Docker volume; a DATA_DIR folder is the person's own to manage."""
+    if not workspace.is_profile_id(profile):
+        raise ValueError(f"not a twin of your own: {profile!r}")
+    folder = workspace.own_root(profile)
     if folder.is_dir():
         shutil.rmtree(folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    if profile == workspace.subject():
+        folder.mkdir(parents=True, exist_ok=True)  # the first twin is always there, empty
+
+
+def forget_own() -> None:
+    """Your first twin, emptied (what the page asked for before there were profiles)."""
+    forget_profile(workspace.subject())

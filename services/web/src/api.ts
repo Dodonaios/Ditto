@@ -3,10 +3,11 @@
 export type DataSource = "own" | "demo";
 
 export type Footprint =
-  | { available: false; data_source: DataSource }
+  | { available: false; data_source: DataSource; profile: string | null }
   | {
       available: true;
       data_source: DataSource;
+      profile: string | null;
       subject: string | null;
       sources: Record<string, Record<string, number | string>>;
       split: { defined: boolean; train: number; held_out: number };
@@ -119,6 +120,46 @@ export const SECTION_LABELS: Record<SectionKey, string> = {
   preferences: "Προτιμήσεις",
   decision_patterns: "Μοτίβα αποφάσεων",
 };
+
+// How a person writes, measured from their own messages: numbers only.
+export type StyleMeasures = {
+  messages: number;
+  greeklish: number; // share of messages in Latin letters
+  words: number; // per message
+  burst: number; // messages sent in a row
+  emoji: number; // share of messages with an emoji
+  capitals: number; // share of messages starting with a capital
+};
+
+export type StyleResponse =
+  | { available: false }
+  | { available: true; overall: StyleMeasures | null; people: (StyleMeasures & { id: string; name: string })[] };
+
+// One twin as the first screen shows it.
+export type ProfileCard = {
+  id: string;
+  kind: DataSource;
+  label: string | null;
+  name: string | null;
+  messages: number;
+  sources: number;
+  findings: number | null;
+  portrait: string | null;
+  mask: string | null;
+  bursts: number | null;
+  style: StyleMeasures | null;
+  progress: { data: boolean; consent: boolean; built: boolean; persona: boolean };
+};
+
+export type ProfilesResponse = { active: string; profiles: ProfileCard[] };
+
+export type CompareResponse =
+  | { available: true; engine: string; answers: { who: string; name: string; messages: string[] }[] }
+  | { available: false; reason: string; detail?: string };
+
+// The name a twin goes by: whose data it is, or the name given when it was made.
+export const profileName = (card: ProfileCard) =>
+  card.name ?? card.label ?? (card.kind === "demo" ? "Άρης" : "Το δικό μου twin");
 
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);

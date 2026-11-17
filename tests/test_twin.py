@@ -56,6 +56,8 @@ class FakeLLM:
                 ],
             )
         memories = re.findall(r"^\[(r\d+)\]", prompt, flags=re.MULTILINE)
+        if schema is engine.PlainAnswer:
+            return engine.PlainAnswer(messages=["Φυσικά! Ας το σκεφτούμε μαζί 😊"])
         if schema is engine.WrittenPiece:
             return engine.WrittenPiece(
                 subject="  Το ενοίκιο ",
@@ -383,7 +385,7 @@ def test_twin_api_follows_the_workspace_chosen_on_the_page(root, tmp_path, monke
 
     workspace.set_active("own")  # what the builder does when you press "my own twin"
     own = client.get("/footprint").json()
-    assert own == {"available": False, "data_source": "own"}
+    assert own == {"available": False, "data_source": "own", "profile": "subject_01"}
     assert client.get("/twin").json() == {"available": False}
     assert client.get("/eval").json() == {"available": False}  # no synthetic report here
 
@@ -413,6 +415,90 @@ def test_switching_back_and_forth_loads_each_side_only_once(tmp_path, monkeypatc
     (own / "normalized" / engine.MESSAGES_FILE).write_text("", encoding="utf-8")
     cache.get(own)
     assert loads == ["demo", "own", "own"]  # new data underneath: read again
+
+
+def test_the_first_screen_lists_every_twin_as_a_profile(root, tmp_path, monkeypatch):
+    from ditto_schema import workspace
+    from ditto_twin import app as twin_app
+
+    monkeypatch.delenv("DITTO_DATA_ROOT")
+    monkeypatch.setenv("DITTO_DEMO_ROOT", str(root))
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("DITTO_MEMORY", str(tmp_path / "memory"))
+    monkeypatch.delenv("DITTO_OWN_IS_FOLDER", raising=False)
+    other = tmp_path / "own" / "twin-abc123"
+    (other / "raw" / "whatsapp").mkdir(parents=True)
+    (other / "raw" / "whatsapp" / "chat.txt").write_text("x", encoding="utf-8")
+    (other / "profile.json").write_text('{"label": "Η Μυρτώ"}', encoding="utf-8")
+    client = TestClient(twin_app.app)
+
+    listed = client.get("/profiles").json()
+    assert listed["active"] == "demo"
+    cards = {card["id"]: card for card in listed["profiles"]}
+    assert list(cards) == ["demo", "subject_01", "twin-abc123"]
+
+    demo = cards["demo"]
+    assert demo["name"] == "Άρης Δελής" and demo["kind"] == "demo"
+    assert demo["messages"] > 0 and demo["findings"] == 4
+    assert demo["style"]["greeklish"] > 0.5  # mostly greeklish, as his chats are
+    assert all(demo["progress"].values())
+
+    mine = cards["twin-abc123"]
+    assert mine["label"] == "Η Μυρτώ" and mine["kind"] == "own" and mine["name"] is None
+    assert mine["progress"] == {"data": True, "consent": False, "built": False, "persona": False}
+    assert cards["subject_01"]["progress"]["data"] is False  # your first twin, still empty
+
+    workspace.set_active("twin-abc123")  # what the builder does when you open a card
+    assert client.get("/footprint").json()["profile"] == "twin-abc123"
+    assert client.get("/face/portrait.jpg?profile=nobody").status_code == 404
+    assert client.get("/face/portrait.jpg?profile=../../etc").status_code == 404
+
+
+def test_style_fingerprint_measures_how_he_writes_to_each_person(root):
+    from ditto_twin import app as twin_app
+
+    found = TestClient(twin_app.app).get("/style").json()
+
+    assert found["available"]
+    people = {row["id"]: row for row in found["people"]}
+    assert people["myrto"]["greeklish"] == 1.0  # greeklish with friends
+    assert people["eleni"]["greeklish"] == 0.0  # Greek with his mother
+    assert people["emails"]["capitals"] > 0.9 and people["emails"]["words"] > 20
+    assert found["overall"]["emoji"] == 0.0
+    assert all("text" not in row for row in found["people"])  # numbers only
+
+
+def test_compare_puts_the_twin_beside_the_baseline(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    fake = FakeLLM()
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: fake)
+    client = TestClient(twin_app.app)
+
+    body = client.post(
+        "/compare",
+        json={"message": "να δεχτώ δουλειά στην Αθήνα;", "left": "demo", "right": "baseline"},
+    ).json()
+
+    assert body["available"]
+    twin, base = body["answers"]
+    assert twin["who"] == "demo" and twin["messages"] == ["ela", "nai re"]
+    assert base["who"] == "baseline" and base["messages"] == ["Φυσικά! Ας το σκεφτούμε μαζί 😊"]
+    # The baseline is told only the name, and that this is a choice to make.
+    system, prompt = fake.calls[-1]
+    assert system.startswith("You are Άρης Δελής, chatting") and "Decide" in system
+    assert "Persona" not in system and prompt.endswith("Answer now.")
+
+    nobody = client.post("/compare", json={"message": "ela", "left": "demo", "right": "baseline"})
+    assert nobody.json()["available"]
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: None)
+    assert (
+        client.post("/compare", json={"message": "ela", "left": "demo", "right": "x"}).json()[
+            "reason"
+        ]
+        == "no_llm_key"
+    )
 
 
 def test_face_comes_with_the_mask_that_leaves_out_the_background(root):

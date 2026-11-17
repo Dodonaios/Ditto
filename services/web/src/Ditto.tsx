@@ -42,6 +42,25 @@ const MOUTH_PATH = (() => {
   return `M${pair(at(MOUTH.left))} ${[...top, at(MOUTH.right), ...bottom].map((q) => `L${pair(q)}`).join(" ")} Z`;
 })();
 
+// A big, soft Ditto behind the page: the silhouette of the team's own model, blurred and
+// faintly lit, as one still image the browser draws once.
+export const DITTO_BACKDROP = (() => {
+  const eyes = EYES.map((eye) => {
+    const [x, y] = at(eye);
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`;
+  }).join("");
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 180 164">` +
+    `<defs><radialGradient id="g" cx="38%" cy="30%" r="80%">` +
+    `<stop offset="0" stop-color="#ece2f8"/><stop offset=".55" stop-color="#b79ce0"/>` +
+    `<stop offset="1" stop-color="#7d62b3"/></radialGradient>` +
+    `<filter id="soft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.2"/></filter>` +
+    `<filter id="softer" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.9"/></filter>` +
+    `</defs><path d="${BODY}" fill="url(#g)" filter="url(#soft)"/>` +
+    `<g fill="#1d1424" opacity=".6" filter="url(#softer)">${eyes}<path d="${MOUTH_PATH}"/></g></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+})();
+
 // The logo: the person (a sand circle) and Ditto taking their place beside them.
 export function DittoLogo({ height = 30 }: { height?: number }) {
   const id = useId().replace(/:/g, "");

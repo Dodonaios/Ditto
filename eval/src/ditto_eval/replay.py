@@ -16,30 +16,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
-
 from ditto_llm import LLM
 from ditto_schema import DIALOG_KINDS, Message, Participants, load_split
 from ditto_schema.io import read_conversations, read_messages, read_participants
 from ditto_schema.protocol import join_turn, message_text, split_turn
 from ditto_twin import engine
+from ditto_twin.engine import BASELINE_SYSTEM, PlainAnswer
 
 from . import judge, metrics
 
 REPORT_FILE = "replay_report.json"
 CONTEXT_TURNS = 12
 SHOWN_CONTEXT_TURNS = 3
-
-BASELINE_SYSTEM = """\
-You are {name}, chatting on a messaging app. Answer the last message as {name} would. \
-People often send several short messages in a row: put each one separately in `messages`.
-"""
-
-
-class PlainAnswer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    messages: list[str]
 
 
 @dataclass
