@@ -88,7 +88,8 @@ export function EvalView() {
       <>
         <h2>Πόσο πιστό είναι το αντίγραφο</h2>
         <p className="notice">
-          Δεν έχει τρέξει ακόμα το replay test. Θέλει κλειδί LLM: docker compose run --rm eval replay
+          Δεν έχει τρέξει ακόμα το replay test. Τρέχει από τη γραμμή εντολών, με κλειδί LLM:{" "}
+          <code>docker compose run --rm eval replay</code>
         </p>
       </>
     );

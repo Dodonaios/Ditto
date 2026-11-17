@@ -206,7 +206,7 @@ export function Twin({
   }, [bubbles, busy]);
 
   if (!info.available) {
-    return <p className="notice">{REASONS.no_persona} Τρέξε πρώτα τα βήματα ingest, split και analyze.</p>;
+    return <p className="notice">{REASONS.no_persona} Χτίσ' το από το βήμα 0.</p>;
   }
 
   // The conversation as the API wants it: consecutive bubbles of one side are one turn.
@@ -473,11 +473,6 @@ export function Twin({
           />
         </div>
       </div>
-      <p className="hint" style={{ marginTop: 12 }}>
-        Μνήμη: {info.memories} αναμνήσεις, αναζήτηση{" "}
-        {info.search === "hybrid" ? "με νόημα και με λέξεις" : "με λέξεις"}.
-        {info.engine ? ` Μηχανή: ${info.engine}.` : ""}
-      </p>
     </>
   );
 }
