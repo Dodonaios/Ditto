@@ -214,6 +214,12 @@ class FakeModels:
     def write_jpeg(self, path, image):
         path.write_bytes(b"jpeg")
 
+    def person_mask(self, image):
+        return np.full(image.shape[:2], 255, dtype=np.uint8)
+
+    def write_png(self, path, image):
+        path.write_bytes(b"png")
+
     def close(self):
         self.closed = True
 
@@ -245,10 +251,11 @@ def test_run_writes_the_portrait_and_only_counts(tmp_path):
         "subject_faces": 2,
         "method": "profile",
         "portrait": True,
+        "mask": True,
     }
     out = tmp_path / "face"
     written = sorted(p.name for p in out.iterdir())
-    assert written == ["face_mesh.json", "face_report.json", "portrait.jpg"]
+    assert written == ["face_mesh.json", "face_report.json", "portrait.jpg", "portrait_mask.png"]
     assert len(json.loads((out / "face_mesh.json").read_text())["landmarks"]) == 478
     assert json.loads((out / "face_report.json").read_text()) == report
     assert models.closed
@@ -270,6 +277,7 @@ def test_other_faces_in_the_chosen_photo_are_blacked_out(tmp_path):
 def test_finding_nobody_removes_an_old_portrait(tmp_path):
     export(tmp_path, ["media/posts/a.jpg", "media/posts/b.jpg"])
     (tmp_path / "face" / "portrait.jpg").write_bytes(b"old")
+    (tmp_path / "face" / "portrait_mask.png").write_bytes(b"old")
     (tmp_path / "face" / "face_mesh.json").write_text("{}")
 
     report = pipeline.run(tmp_path, FakeModels({"a.jpg": [near(PERSON)], "b.jpg": [near(FRIEND)]}))

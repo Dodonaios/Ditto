@@ -1,7 +1,8 @@
 """raw photos → the person's best portrait and its 3D points, in the face folder.
 
-What is written: one square portrait of the person, the points of their face,
-and a report with counts. No other face, no list of photos, no file names.
+What is written: one square portrait of the person, a mask that tells them from the
+background, the points of their face, and a report with counts. No other face, no list
+of photos, no file names.
 """
 
 import json
@@ -13,6 +14,7 @@ from .photos import find_photos
 from .select import Face, choose
 
 PORTRAIT_FILE = "portrait.jpg"
+MASK_FILE = "portrait_mask.png"
 MESH_FILE = "face_mesh.json"
 REPORT_FILE = "face_report.json"
 TRIES = 5  # portraits to try, best first, until the landmarker finds the face
@@ -20,7 +22,7 @@ TRIES = 5  # portraits to try, best first, until the landmarker finds the face
 
 def clear(out: Path) -> None:
     """Remove an earlier result, so a run that finds nothing never leaves an old face."""
-    for name in (PORTRAIT_FILE, MESH_FILE):
+    for name in (PORTRAIT_FILE, MASK_FILE, MESH_FILE):
         (out / name).unlink(missing_ok=True)
 
 
@@ -62,6 +64,7 @@ def run(root: Path, models=None) -> dict:
         "subject_faces": len(choice.subject_faces),
         "method": choice.method,
         "portrait": False,
+        "mask": False,
     }
     clear(out)
     for face in choice.ranked[:TRIES]:
@@ -72,6 +75,10 @@ def run(root: Path, models=None) -> dict:
         if points is None:
             continue
         models.write_jpeg(out / PORTRAIT_FILE, square)
+        mask = models.person_mask(square)
+        if mask is not None:
+            models.write_png(out / MASK_FILE, mask)
+            report["mask"] = True
         mesh = {"size": int(square.shape[0]), "landmarks": points}
         (out / MESH_FILE).write_text(json.dumps(mesh, separators=(",", ":")), encoding="utf-8")
         report["portrait"] = True
