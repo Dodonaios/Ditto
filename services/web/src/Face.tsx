@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { type FaceInfo, getJson } from "./api";
 import { createDitto, faceDepth } from "./dittoBlob";
 import { FACE_TRIANGLES } from "./faceMesh";
+import { pixelRatio, startLoop } from "./renderLoop";
 
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
 const LOWER_INNER_LIP = 14;
@@ -70,7 +71,7 @@ export function Face({ speaking }: { speaking: boolean }) {
     const points = face.landmarks;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(pixelRatio());
     const size = element.clientWidth;
     renderer.setSize(size, size);
     element.appendChild(renderer.domElement);
@@ -195,13 +196,12 @@ export function Face({ speaking }: { speaking: boolean }) {
       return below * across;
     });
 
-    let frame = 0;
     let open = 0;
     let blink = 0;
     let nextBlink = 1.5;
     const start = performance.now();
-    const animate = () => {
-      const t = (performance.now() - start) / 1000;
+    const draw = (now: number) => {
+      const t = (now - start) / 1000;
       // Syllable-like opening while speaking, eased back to closed when silent.
       const target = speakingRef.current ? 0.35 + 0.65 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.7)) : 0;
       open += (target - open) * 0.35;
@@ -230,7 +230,7 @@ export function Face({ speaking }: { speaking: boolean }) {
       // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
       // and the live face (which blinks and speaks) takes over only once the change is complete.
       const begun = morphStart.current;
-      const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
+      const progress = begun === null ? 0 : Math.min(1, (now - begun) / TRANSFORM_MS);
       ditto.update(still ? 0 : t, smoothstep(0, 1, progress), begun === null && !still ? 1 : 0);
       mesh.visible = progress >= 1;
       cardMaterial.opacity = smoothstep(0.45, 1, progress);
@@ -239,13 +239,15 @@ export function Face({ speaking }: { speaking: boolean }) {
       head.rotation.x = 0.05 * Math.sin(t * 0.7) + (speakingRef.current ? 0.02 * Math.sin(t * 5) : 0);
       head.rotation.z = 0.02 * Math.sin(t * 0.3);
       renderer.render(scene, camera);
-      frame = requestAnimationFrame(animate);
     };
-    animate();
+    draw(start);
+    // Every frame while it speaks or changes; about half as often while it only breathes and blinks.
+    const changing = () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100;
+    const stop = startLoop(element, draw, () => speakingRef.current || changing());
 
     return () => {
       gone = true;
-      cancelAnimationFrame(frame);
+      stop();
       geometry.dispose();
       material.dispose();
       cardMaterial.dispose();

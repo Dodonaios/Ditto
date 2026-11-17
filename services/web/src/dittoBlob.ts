@@ -303,9 +303,10 @@ function contactShadow(width: number, height: number) {
   return { plane, material, texture };
 }
 
-export function createDitto(frame: FaceFrame, portrait: THREE.Texture): DittoMorph {
+// detail: 1 for the big Ditto that becomes the face; less for a small one, which needs fewer points.
+export function createDitto(frame: FaceFrame, portrait: THREE.Texture, detail = 1): DittoMorph {
   // A finely divided sphere with no seam, so the outline is smooth and the normals have no crease.
-  let geometry: THREE.BufferGeometry = new THREE.SphereGeometry(1, 180, 120);
+  let geometry: THREE.BufferGeometry = new THREE.SphereGeometry(1, Math.round(180 * detail), Math.round(120 * detail));
   geometry.deleteAttribute("uv");
   geometry.deleteAttribute("normal");
   geometry = mergeVertices(geometry);

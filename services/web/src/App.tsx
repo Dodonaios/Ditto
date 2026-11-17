@@ -191,20 +191,12 @@ function transition(motion: Motion, update: () => void) {
   doc.startViewTransition(() => flushSync(update));
 }
 
-// The studio behind the page: two slow lights (the person's sand, the copy's violet), rings
-// spreading out like copies of copies, a faint grid and a fine grain.
+// The studio behind the page: soft lights (the person's sand, the copy's violet), rings
+// spreading out like copies of copies, a faint grid and a fine grain. Still, so it costs nothing.
 function Backdrop() {
   return (
     <div className="backdrop" aria-hidden="true">
       <div className="backdrop-grid" />
-      <div className="backdrop-light violet" />
-      <div className="backdrop-light sand" />
-      <div className="backdrop-light lilac" />
-      <div className="backdrop-rings">
-        {[0, 1, 2, 3].map((ring) => (
-          <span key={ring} style={{ animationDelay: `${-ring * 4.5}s` }} />
-        ))}
-      </div>
       <div className="backdrop-grain" />
     </div>
   );
