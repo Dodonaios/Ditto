@@ -8,9 +8,11 @@
     GET  /estimate   what the analysis would cost, before it runs
     POST /analyze    the analysis (calls the LLM, costs money)
     GET  /status     the current or last job
-    GET  /workspace  which data the page shows, and whether you have any of your own
-    POST /workspace  switch between the synthetic persona and your own data
-    POST /own/forget delete all your own data (the Docker volume only)
+    GET  /workspace  which twin the page shows, and whether it has any data
+    POST /workspace  switch to another twin: the synthetic persona or one of your own
+    POST /profiles   make a new, empty twin of your own, and show it
+    POST /profiles/{id}/forget  delete one of your twins (the Docker volume only)
+    POST /own/forget delete the twin of your own that is shown (as before profiles)
 
 It listens only inside the compose network; the web server forwards to it.
 """
@@ -61,6 +63,7 @@ def info() -> dict:
     space = workspace.current()
     return {
         "mode": space.mode,
+        "profile": active_workspace.active(),
         "storage": "folder" if workspace.own_is_folder() else "volume",
         "can_upload": space.can_upload,
         "raw": uploads.inventory(space.raw) if space.raw.is_dir() else {},
@@ -188,8 +191,10 @@ def status() -> dict:
     return jobs.status()
 
 
-def _own_has_data() -> bool:
-    own = active_workspace.own_root()
+def _has_data(profile: str) -> bool:
+    if profile == active_workspace.DEMO:
+        return True
+    own = active_workspace.own_root(profile)
     raw = own / "raw"
     uploaded = raw.is_dir() and any(raw.iterdir())
     return uploaded or (own / "normalized" / CONVERSATIONS_FILE).is_file()
@@ -197,9 +202,13 @@ def _own_has_data() -> bool:
 
 @app.get("/workspace")
 def get_workspace() -> dict:
+    shown = active_workspace.active()
     return {
-        "active": active_workspace.active(),
-        "own_has_data": _own_has_data(),
+        "active": shown,
+        "kind": active_workspace.kind(shown),
+        "has_data": _has_data(shown),
+        # As before profiles: whether your first twin has any data.
+        "own_has_data": _has_data(active_workspace.subject()),
         "storage": "folder" if workspace.own_is_folder() else "volume",
     }
 
@@ -220,18 +229,48 @@ def set_workspace(request: WorkspaceRequest) -> dict:
     return get_workspace()
 
 
+class ProfileRequest(BaseModel):
+    label: str = ""
+
+
+@app.post("/profiles")
+def make_profile(request: ProfileRequest) -> dict:
+    """A new, empty twin of your own; the page shows it at once, at step 0."""
+    if jobs.status()["running"]:
+        raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
+    profile = workspace.create_profile(request.label)
+    active_workspace.set_active(profile)
+    return get_workspace()
+
+
 class ForgetRequest(BaseModel):
     confirm: bool = False
 
 
-@app.post("/own/forget")
-def forget(request: ForgetRequest) -> dict:
-    """Delete all your own data. Only the Docker volume: a DATA_DIR folder is yours to manage."""
+def _forget(profile: str, request: ForgetRequest) -> dict:
     if not request.confirm:
         raise HTTPException(400, "Χρειάζεται επιβεβαίωση.")
+    if not active_workspace.is_profile_id(profile):
+        raise HTTPException(400, "Αυτό το twin δεν σβήνεται από εδώ.")
     if workspace.own_is_folder():
         raise HTTPException(403, "Τα δεδομένα σου είναι στον φάκελο DATA_DIR: σβήσ' τα από εκεί.")
     if jobs.status()["running"]:
         raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
-    workspace.forget_own()
+    shown = active_workspace.active()
+    workspace.forget_profile(profile)
+    if shown == profile and not active_workspace.exists(profile):
+        active_workspace.set_active(active_workspace.DEMO)
     return get_workspace()
+
+
+@app.post("/profiles/{profile}/forget")
+def forget_profile(profile: str, request: ForgetRequest) -> dict:
+    """Delete one of your twins. Only in the Docker volume: a DATA_DIR folder is yours to manage."""
+    return _forget(profile, request)
+
+
+@app.post("/own/forget")
+def forget(request: ForgetRequest) -> dict:
+    """Delete the twin of your own that is shown, or your first one while the demo is shown."""
+    shown = active_workspace.active()
+    return _forget(shown if shown != active_workspace.DEMO else active_workspace.subject(), request)

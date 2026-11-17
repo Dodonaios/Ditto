@@ -5,18 +5,26 @@ import os
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 import ditto_llm
 from ditto_schema import SCHEMA_VERSION, load_split, workspace
-from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations, read_messages
+from ditto_schema.io import (
+    CONVERSATIONS_FILE,
+    REPORT_FILE,
+    read_conversations,
+    read_messages,
+    read_participants,
+)
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
-from . import __version__, lora_engine, pick
-from .engine import ChatRequest, StateCache, WriteRequest, answer, write
+from . import __version__, lora_engine, pick, style
+from .engine import ChatRequest, StateCache, WriteRequest, answer, baseline, write
 from .memory import load_embedder
 
 
@@ -55,25 +63,40 @@ def twin_state():
     return _states.get(data_root(), memory_dir())
 
 
+def all_profiles() -> list[str]:
+    """Every twin: the synthetic persona, then your own, your first one always among them."""
+    return [workspace.DEMO, *sorted({*workspace.profiles(), workspace.subject()})]
+
+
 def warm_up() -> None:
-    """Load the twin of the data shown now, then of the other side, so that switching between
-    the synthetic persona and your own data on the page waits for nothing."""
+    """Load the twin shown now, then all the others, so that switching between twins on the
+    page waits for nothing."""
     if os.environ.get("DITTO_DATA_ROOT"):
         twin_state()
         return
     shown = workspace.active()
-    for which in (shown, workspace.OWN if shown == workspace.DEMO else workspace.DEMO):
+    for which in dict.fromkeys([shown, *all_profiles()]):
         try:
             _states.get(workspace.root(which), memory_dir(which))
         except (OSError, ValueError):
-            continue  # a side that cannot load yet is tried again on its first use
+            continue  # a twin that cannot load yet is tried again on its first use
 
 
 def data_source() -> str:
     """Whose data this is: "own" (your own) or "demo" (the synthetic persona)."""
     if os.environ.get("DITTO_DATA_ROOT"):
         return workspace.OWN if os.environ.get("DITTO_DATA_SOURCE") else workspace.DEMO
-    return workspace.active()
+    return workspace.kind()
+
+
+def profile_root(profile: str | None) -> Path | None:
+    """The data of the twin a request names, or of the one shown; None if it names none."""
+    if os.environ.get("DITTO_DATA_ROOT") or profile is None:
+        return data_root()
+    found = workspace.resolve(profile)
+    if found is None or not workspace.exists(found):
+        return None
+    return workspace.root(found)
 
 
 @app.get("/health")
@@ -93,8 +116,9 @@ def footprint() -> dict:
     report = normalized / REPORT_FILE
     conversations = normalized / CONVERSATIONS_FILE
     source = data_source()
+    profile = None if os.environ.get("DITTO_DATA_ROOT") else workspace.active()
     if not report.is_file() or not conversations.is_file():
-        return {"available": False, "data_source": source}
+        return {"available": False, "data_source": source, "profile": profile}
 
     with conversations.open(encoding="utf-8") as lines:
         first = lines.readline()
@@ -103,6 +127,7 @@ def footprint() -> dict:
     return {
         "available": True,
         "data_source": source,
+        "profile": profile,
         "subject": json.loads(first)["subject"] if first.strip() else None,
         "sources": json.loads(report.read_text(encoding="utf-8")),
         "split": {"defined": split is not None, "train": train, "held_out": held_out},
@@ -163,6 +188,80 @@ def persona() -> dict:
             "decision_patterns": with_excerpts(model.decision_patterns),
         },
     }
+
+
+def _eval_report(root: Path, kind: str) -> Path | None:
+    report = root / "eval" / "replay_report.json"
+    if not report.is_file() and kind == workspace.DEMO:
+        report = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
+        report = report / "replay_report.json"
+    return report if report.is_file() else None
+
+
+def _card(profile: str, root: Path, kind: str) -> dict:
+    """What a twin's card on the first screen shows. Counts and numbers only."""
+    normalized = root / "normalized"
+    participants = read_participants(normalized)
+    report = normalized / REPORT_FILE
+    sources = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
+    kept = [counts for counts in sources.values() if int(counts.get("kept", 0) or 0) > 0]
+    model = load_persona(root / "analysis")
+    face_dir = root / "face"
+    has_face = (face_dir / "portrait.jpg").is_file() and (face_dir / "face_mesh.json").is_file()
+    raw = root / "raw"
+    bursts = None
+    evaluated = _eval_report(root, kind)
+    if evaluated is not None:
+        try:
+            engines = json.loads(evaluated.read_text(encoding="utf-8")).get("engines", {})
+            bursts = engines.get("twin", {}).get("measures", {}).get("bursts")
+        except (OSError, ValueError):
+            bursts = None
+    fingerprint = style.fingerprint(root)
+    query = f"?profile={profile}"
+    return {
+        "id": profile,
+        "kind": kind,
+        "label": workspace.label(profile) if kind == workspace.OWN else None,
+        "name": participants.subject.name if participants else None,
+        "messages": sum(int(counts.get("messages", 0) or 0) for counts in kept),
+        "sources": len(kept),
+        "findings": len(list(model.items())) if model else None,
+        "portrait": f"/api/face/portrait.jpg{query}" if has_face else None,
+        "mask": f"/api/face/portrait_mask.png{query}"
+        if has_face and (face_dir / "portrait_mask.png").is_file()
+        else None,
+        "bursts": bursts,
+        "style": fingerprint["overall"] if fingerprint else None,
+        "progress": {
+            "data": kind == workspace.DEMO or (raw.is_dir() and any(raw.iterdir())),
+            "consent": kind == workspace.DEMO or (root / "consent" / "people.json").is_file(),
+            "built": (normalized / CONVERSATIONS_FILE).is_file(),
+            "persona": model is not None,
+        },
+    }
+
+
+@app.get("/profiles")
+def profiles() -> dict:
+    """Every twin, as the first screen shows them: the synthetic persona and your own."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        kind = data_source()
+        return {"active": kind, "profiles": [_card(kind, data_root(), kind)]}
+    return {
+        "active": workspace.active(),
+        "profiles": [
+            _card(profile, workspace.root(profile), workspace.kind(profile))
+            for profile in all_profiles()
+        ],
+    }
+
+
+@app.get("/style")
+def style_fingerprint() -> dict:
+    """How the person writes to each person, measured from their messages. Numbers only."""
+    found = style.fingerprint(data_root())
+    return {"available": False} if found is None else {"available": True, **found}
 
 
 _states = StateCache(load_embedder)
@@ -242,6 +341,70 @@ def write_piece(request: WriteRequest) -> dict:
         return {"available": False, "reason": "llm_error", "detail": str(error)}
 
 
+class CompareRequest(BaseModel):
+    message: str
+    mode: Literal["chat", "decision"] = "decision"
+    interlocutor: str | None = None  # only against the baseline: one twin's person
+    left: str  # a twin
+    right: str  # another twin, or "baseline"
+
+
+@app.post("/compare")
+def compare(request: CompareRequest) -> dict:
+    """The same message to two twins, or to a twin and the baseline, side by side.
+    Two calls to the LLM."""
+    if not request.message.strip():
+        return {"available": False, "reason": "empty_message"}
+    llm = _llm()
+    if llm is None:
+        return {"available": False, "reason": "no_llm_key"}
+
+    def state_of(profile: str):
+        root = profile_root(profile)
+        if root is None:
+            return None
+        if os.environ.get("DITTO_DATA_ROOT"):
+            return twin_state()
+        found = workspace.resolve(profile)
+        return _states.get(root, memory_dir(found))
+
+    left = state_of(request.left)
+    if left is None:
+        return {"available": False, "reason": "no_persona"}
+    against_baseline = request.right == "baseline"
+    chat = ChatRequest(
+        interlocutor=request.interlocutor if against_baseline else None,
+        mode=request.mode,
+        message=request.message[:MAX_TASK_CHARS],
+    )
+    try:
+        answers = [
+            {
+                "who": request.left,
+                "name": left.name,
+                "messages": answer(left, llm, chat)["messages"],
+            }
+        ]
+        if against_baseline:
+            answers.append(
+                {"who": "baseline", "name": left.name, "messages": baseline(left.name, llm, chat)}
+            )
+        else:
+            right = state_of(request.right)
+            if right is None:
+                return {"available": False, "reason": "no_persona"}
+            answers.append(
+                {
+                    "who": request.right,
+                    "name": right.name,
+                    "messages": answer(right, llm, chat)["messages"],
+                }
+            )
+    except ditto_llm.LLMError as error:
+        return {"available": False, "reason": "llm_error", "detail": str(error)}
+    return {"available": True, "engine": llm.name, "answers": answers}
+
+
 @app.get("/face")
 def face() -> dict:
     """The points of the person's face, for the 3D face beside the chat."""
@@ -256,19 +419,22 @@ def face() -> dict:
 
 
 @app.get("/face/portrait.jpg", response_model=None)
-def face_portrait() -> FileResponse | Response:
-    portrait = data_root() / "face" / "portrait.jpg"
-    if not portrait.is_file():
+def face_portrait(profile: str | None = None) -> FileResponse | Response:
+    """The portrait of the twin shown, or of the one named (for the cards of the first screen)."""
+    root = profile_root(profile)
+    portrait = root / "face" / "portrait.jpg" if root else None
+    if portrait is None or not portrait.is_file():
         return Response(status_code=404)
     # The portrait is the person's own; it is served only to the page, never cached elsewhere.
     return FileResponse(portrait, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/face/portrait_mask.png", response_model=None)
-def face_mask() -> FileResponse | Response:
+def face_mask(profile: str | None = None) -> FileResponse | Response:
     """Which pixels of the portrait are the person, so the page can leave out the wall behind."""
-    mask = data_root() / "face" / "portrait_mask.png"
-    if not mask.is_file():
+    root = profile_root(profile)
+    mask = root / "face" / "portrait_mask.png" if root else None
+    if mask is None or not mask.is_file():
         return Response(status_code=404)
     return FileResponse(mask, media_type="image/png", headers={"Cache-Control": "no-store"})
 
@@ -279,10 +445,7 @@ def evaluation() -> dict:
 
     The report of the synthetic persona ships with the repo, so a clean clone can show it.
     """
-    report = data_root() / "eval" / "replay_report.json"
-    if not report.is_file() and data_source() == workspace.DEMO:
-        report = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
-        report = report / "replay_report.json"
-    if not report.is_file():
+    report = _eval_report(data_root(), data_source())
+    if report is None:
         return {"available": False}
     return {"available": True, **json.loads(report.read_text(encoding="utf-8"))}

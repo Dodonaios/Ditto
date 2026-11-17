@@ -119,6 +119,24 @@ SAMPLES = 3
 WRITE_MEMORIES = 5
 
 
+BASELINE_SYSTEM = """\
+You are {name}, chatting on a messaging app. Answer the last message as {name} would. \
+People often send several short messages in a row: put each one separately in `messages`.
+"""
+
+BASELINE_DECISION = """\
+The person brings you a choice to make. Decide: say what you would do and why.
+"""
+
+
+class PlainAnswer(BaseModel):
+    """The baseline's answer: what the LLM writes when it knows only the person's name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    messages: list[str]
+
+
 class TwinAnswer(BaseModel):
     """What the LLM returns for one turn."""
 
@@ -329,6 +347,22 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
         "messages": [m.strip() for m in result.messages if m.strip()][:MAX_MESSAGES],
         "why": explain(state, result.persona_used, result.memories_used, memories),
     }
+
+
+def baseline(name: str, llm: LLM, request: ChatRequest) -> list[str]:
+    """The same LLM, told only the person's name: no Persona Model, no memory. What the twin
+    is measured against, in the replay test and side by side on the page."""
+    lines = [
+        f"{'you' if turn.role == 'twin' else 'them'}: {turn.text}"
+        for turn in request.history[-HISTORY_TURNS:]
+    ]
+    lines.append(f"them: {request.message}")
+    system = BASELINE_SYSTEM.format(name=name)
+    if request.mode == "decision":
+        system += BASELINE_DECISION
+    prompt = "The conversation so far:\n" + "\n".join(lines) + "\n\nAnswer now."
+    result = llm.structured(system, prompt, PlainAnswer, effort="medium")
+    return [m.strip() for m in result.messages if m.strip()][:MAX_MESSAGES]
 
 
 def explain(

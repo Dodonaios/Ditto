@@ -263,7 +263,8 @@ def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
 
 
 def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):
-    assert client.post("/workspace", json={"active": "own"}).json()["active"] == "own"
+    # "own" is what the page sent before profiles: your first twin.
+    assert client.post("/workspace", json={"active": "own"}).json()["active"] == "subject_01"
 
     sent = client.post(
         "/upload",
@@ -289,6 +290,8 @@ def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):
 def test_switching_workspaces_and_forgetting_your_data(client, tmp_path):
     assert client.get("/workspace").json() == {
         "active": "demo",
+        "kind": "demo",
+        "has_data": True,
         "own_has_data": False,
         "storage": "volume",
     }
@@ -298,21 +301,51 @@ def test_switching_workspaces_and_forgetting_your_data(client, tmp_path):
     client.post("/upload", files={"files": ("chat.txt", io.BytesIO(WHATSAPP_CHAT.encode()))})
     assert client.get("/workspace").json()["own_has_data"]
     # The choice is shared through the state folder, so the twin API sees it too.
-    assert (tmp_path / "state" / "active").read_text(encoding="utf-8").strip() == "own"
+    assert (tmp_path / "state" / "active").read_text(encoding="utf-8").strip() == "subject_01"
 
     assert client.post("/own/forget", json={}).status_code == 400  # needs confirming
     after = client.post("/own/forget", json={"confirm": True}).json()
-    assert after == {"active": "own", "own_has_data": False, "storage": "volume"}
+    assert after["active"] == "subject_01" and not after["has_data"]
     assert list((tmp_path / "own" / "subject_01").iterdir()) == []
     # The synthetic persona's files are untouched.
     assert (PERSONA / "raw" / "whatsapp").is_dir()
 
 
+def test_twins_of_your_own_are_profiles_side_by_side(client, tmp_path):
+    made = client.post("/profiles", json={"label": "  Η   Μυρτώ  "}).json()
+    profile = made["active"]
+    assert profile.startswith("twin-") and made["kind"] == "own" and not made["has_data"]
+    folder = tmp_path / "own" / profile
+    assert json.loads((folder / "profile.json").read_text(encoding="utf-8"))["label"] == "Η Μυρτώ"
+    assert (folder / "raw").is_dir() and (folder / "consent").is_dir()
+
+    # Uploads go to the twin shown, and only there.
+    client.post("/upload", files={"files": ("chat.txt", io.BytesIO(WHATSAPP_CHAT.encode()))})
+    assert any((folder / "raw" / "whatsapp").iterdir())
+    assert not (tmp_path / "own" / "subject_01" / "raw" / "whatsapp").exists()
+    assert client.get("/info").json()["profile"] == profile
+
+    # Back to the demo and then to this twin again: its data is still there.
+    client.post("/workspace", json={"active": "demo"})
+    assert client.post("/workspace", json={"active": profile}).json()["has_data"]
+
+    # Ids that are not twins of your own are refused, and nothing outside the data is touched.
+    for wrong in ("../etc", "demo", "Twin", "a" * 41):
+        assert client.post(f"/profiles/{wrong}/forget", json={"confirm": True}).status_code in (
+            400,
+            404,
+        )
+    gone = client.post(f"/profiles/{profile}/forget", json={"confirm": True}).json()
+    assert not folder.exists()
+    assert gone["active"] == "demo"  # the twin shown was deleted: back to the demo
+
+
 def test_a_data_dir_folder_is_never_deleted_from_the_page(client, monkeypatch):
     monkeypatch.setenv("DITTO_OWN_IS_FOLDER", "yes")
 
-    assert client.get("/workspace").json()["active"] == "own"  # DATA_DIR set: starts with it
+    assert client.get("/workspace").json()["active"] == "subject_01"  # DATA_DIR set: starts there
     assert client.post("/own/forget", json={"confirm": True}).status_code == 403
+    assert client.post("/profiles/subject_01/forget", json={"confirm": True}).status_code == 403
 
 
 def test_estimate_counts_what_the_analysis_would_send(tmp_path):
