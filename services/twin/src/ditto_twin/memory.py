@@ -32,7 +32,7 @@ WINDOW_CHARS = 800
 OVERLAP_LINES = 2
 SHORT_LINE = 120
 # Sources where Latin letters mean greeklish. Elsewhere they are taken as another language.
-GREEKLISH_SOURCES = {"whatsapp"}
+GREEKLISH_SOURCES = {"whatsapp", "instagram", "messenger"}
 
 
 @dataclass

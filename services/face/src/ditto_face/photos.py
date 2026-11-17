@@ -14,7 +14,8 @@ from pathlib import Path
 PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 
 # Folders that hold things which are not photos of anyone (stickers, emoji, ad images).
-SKIPPED_FOLDERS = {"stickers", "emoji", "ads_information", "thumbnails"}
+# Photos sent in direct messages are mostly of other people, or memes: never the portrait.
+SKIPPED_FOLDERS = {"stickers", "emoji", "ads_information", "thumbnails", "messages"}
 
 INSTAGRAM_PROFILE_PHOTOS = "profile_photos.json"
 

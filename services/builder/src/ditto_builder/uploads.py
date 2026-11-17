@@ -1,8 +1,10 @@
 """Exports uploaded from the page, saved under raw/ where the connectors look for them.
 
 Only what the project uses is ever written to disk. From an Instagram or Facebook
-export that is the photos and the list of profile pictures: the messages of other
-people and the details of the account stay in the upload and are dropped with it.
+export that is the photos, the list of profile pictures, and the direct messages the
+person took part in (as with a WhatsApp chat, a conversation reaches the twin only if
+everyone in it has consented). Photos and videos sent in messages, message requests,
+and the details of the account stay in the upload and are dropped with it.
 
 Zip files are opened defensively: no paths outside the target folder, no links,
 and limits on how much may come out of them.
@@ -85,8 +87,11 @@ def _keep(kind: str, name: str) -> bool:
     suffix = path.suffix.lower()
     parts = {part.lower() for part in path.parts[:-1]}
     if kind in ("instagram", "facebook"):
-        if "messages" in parts or "inbox" in parts:
-            return False  # other people's messages and the photos sent in them
+        if "messages" in parts:
+            # Only the text of conversations the person took part in: no media, no requests.
+            folders = path.parts[:-1]
+            in_thread = len(folders) >= 2 and folders[-2] in ("inbox", "e2ee_cutover")
+            return in_thread and path.name.startswith("message_") and suffix == ".json"
         listing = "your_instagram_activity/media/" in name and suffix == ".json"
         return suffix in PHOTOS or listing
     if kind == "whatsapp":
