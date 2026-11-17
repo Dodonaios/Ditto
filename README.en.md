@@ -133,6 +133,21 @@ For every reply of the person that was set aside, each engine is given the conve
 - **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style.
 - **A baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned from the footprint.
 
+**Results for Aris.** 16 replies kept aside, with the LLM engine. The judge was `gpt-6-luna`.
+
+| | Twin | Baseline |
+|---|---|---|
+| Same script (Greek or Greeklish) | 1.00 | 1.00 |
+| Number of messages (bursts) | **0.87** | 0.58 |
+| Length | 0.59 | 0.56 |
+| Capitals and punctuation | 0.99 | 0.96 |
+| Shared words | 0.23 | 0.23 |
+| Judge: style (1–5) | **3.6** | 2.8 |
+| Judge: meaning (1–5) | 2.3 | 2.5 |
+| Judge: preferred answer | 7 | 9 |
+
+The twin clearly writes more like Aris: in bursts of short messages, in lower case, without emoji, and in the tone he keeps with each person. It does not predict what he says any better than the baseline. It often answers at more length than Aris and adds details or jokes he did not write. With 16 cases the judge's differences are small: they show a direction, not proof. The LoRA engine has not been measured yet.
+
 **How we protect privacy**
 
 - Real data lives outside the repository, in a Docker volume or in the folder that `DATA_DIR` names. `.gitignore`, a script and CI keep data, models and keys out of git.
@@ -148,11 +163,11 @@ For every reply of the person that was set aside, each engine is given the conve
 
 ## Status
 
-What has and has not been verified, as of 16 November 2026:
+What has and has not been verified, as of 17 November 2026:
 
-- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, building from the page (the synthetic persona, and uploads into a temporary data folder), and 149 automated tests.
-- **On a GPU:** Aris's LoRA v0 trained on an RTX 3060 Ti with 8 GB (132 examples, 3 epochs).
-- **With a real LLM:** Aris's analysis ran with `gpt-6-luna`. The resulting Persona Model and the replay test results are not in the repository yet.
+- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, building from the page (the synthetic persona, and uploads into a temporary data folder), and 154 automated tests.
+- **On a GPU:** Aris's LoRA v0 trained on an RTX 3060 Ti with 8 GB (132 examples, 3 epochs). The replay test has not yet run with the LoRA engine.
+- **With a real LLM:** Aris's analysis and replay test ran with `gpt-6-luna`. The Persona Model and the results are in [`demo/persona/`](./demo/persona/), so a clean clone shows them without a key.
 - **Not yet on real exports:** the connectors have been tried only on our own samples.
 
 ## With your own data
