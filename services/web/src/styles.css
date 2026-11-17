@@ -1562,3 +1562,33 @@ html[data-motion="swap"]::view-transition-new(stage) {
     animation: none !important;
   }
 }
+
+/* --- "LoRA + LLM": the LoRA's answers in the why panel ------------------------- */
+
+.proposals {
+  margin: 4px 0 14px;
+  padding-left: 22px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.proposals li {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.proposals li.chosen {
+  color: var(--text);
+  background: var(--violet-soft);
+  border-color: rgba(159, 151, 240, 0.35);
+}
+
+.proposal-line {
+  display: block;
+}
+
+.proposals .tag {
+  margin-top: 4px;
+}

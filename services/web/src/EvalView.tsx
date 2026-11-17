@@ -31,6 +31,7 @@ const ENGINE_LABELS: Record<string, string> = {
   twin: "Twin (Persona Model + μνήμη)",
   baseline: "Baseline (μόνο το όνομα)",
   lora: "LoRA (Krikri)",
+  both: "LoRA + LLM (το LoRA προτείνει, το LLM διαλέγει)",
 };
 
 const MEASURE_LABELS: Record<string, string> = {
@@ -56,7 +57,12 @@ function Bubbles({ messages, subject }: { messages: string[]; subject: boolean }
   );
 }
 
-const SHORT_NAMES: Record<string, string> = { twin: "Twin", baseline: "Baseline", lora: "LoRA" };
+const SHORT_NAMES: Record<string, string> = {
+  twin: "Twin",
+  baseline: "Baseline",
+  lora: "LoRA",
+  both: "LoRA + LLM",
+};
 
 // One engine's score on one measure, as a bar out of 100%.
 function Bar({ engine, value, label }: { engine: string; value: number | undefined; label: string }) {
