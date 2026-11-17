@@ -392,6 +392,29 @@ def test_twin_api_follows_the_workspace_chosen_on_the_page(root, tmp_path, monke
     assert (tmp_path / "memory" / "demo").is_dir()  # the index is kept apart from the data
 
 
+def test_switching_back_and_forth_loads_each_side_only_once(tmp_path, monkeypatch):
+    from ditto_twin import engine
+
+    loads: list[str] = []
+
+    def load_state(root, _embedder, _memory):
+        loads.append(root.name)
+
+    monkeypatch.setattr(engine, "load_state", load_state)
+    cache = engine.StateCache(lambda: None)
+    demo, own = tmp_path / "demo", tmp_path / "own"
+    for side in (demo, own):
+        (side / "normalized").mkdir(parents=True)
+
+    for side in (demo, own, demo, own, demo):
+        cache.get(side)
+    assert loads == ["demo", "own"]  # the page switched five times; each side was read once
+
+    (own / "normalized" / engine.MESSAGES_FILE).write_text("", encoding="utf-8")
+    cache.get(own)
+    assert loads == ["demo", "own", "own"]  # new data underneath: read again
+
+
 def test_face_comes_with_the_mask_that_leaves_out_the_background(root):
     from ditto_twin import app as twin_app
 

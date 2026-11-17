@@ -237,27 +237,40 @@ def load_state(
 
 
 class StateCache:
-    """Loads the state once, and again when the data underneath it changes."""
+    """Loads each data root's state once, and again when the data underneath it changes.
+
+    The synthetic persona and your own data are kept side by side, so switching between them
+    on the page loads nothing. Each root has its own lock: one loading never holds up the other.
+    """
 
     def __init__(self, embedder_factory) -> None:
         self._embedder_factory = embedder_factory
         self._embedder: Embedder | None = None
         self._embedder_loaded = False
-        self._lock = threading.Lock()
-        self._stamp: tuple | None = None
-        self._state: TwinState | None = None
+        self._embedder_lock = threading.Lock()
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_lock = threading.Lock()
+        self._loaded: dict[str, tuple[tuple, TwinState | None]] = {}
+
+    def _embedder_once(self) -> Embedder | None:
+        with self._embedder_lock:
+            if not self._embedder_loaded:
+                self._embedder = self._embedder_factory()
+                self._embedder_loaded = True
+            return self._embedder
 
     def get(self, root: Path, memory_dir: Path | None = None) -> TwinState | None:
         files = [root / "analysis" / SNAPSHOT_FILE, root / "normalized" / MESSAGES_FILE]
-        stamp = (str(root), *(f.stat().st_mtime_ns if f.is_file() else None for f in files))
-        with self._lock:
-            if stamp != self._stamp:
-                if not self._embedder_loaded:
-                    self._embedder = self._embedder_factory()
-                    self._embedder_loaded = True
-                self._state = load_state(root, self._embedder, memory_dir)
-                self._stamp = stamp
-            return self._state
+        stamp = tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
+        key = str(root)
+        with self._locks_lock:
+            lock = self._locks.setdefault(key, threading.Lock())
+        with lock:
+            cached = self._loaded.get(key)
+            if cached is None or cached[0] != stamp:
+                state = load_state(root, self._embedder_once(), memory_dir)
+                self._loaded[key] = (stamp, state)
+            return self._loaded[key][1]
 
 
 def _memory_block(memory: Memory, state: TwinState) -> str:

@@ -23,7 +23,7 @@ from .memory import load_embedder
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Build the memory in the background, so the first question does not wait for it.
-    threading.Thread(target=twin_state, daemon=True).start()
+    threading.Thread(target=warm_up, daemon=True).start()
     yield
 
 
@@ -38,12 +38,12 @@ def data_root() -> Path:
     return Path(explicit) if explicit else workspace.root()
 
 
-def memory_dir() -> Path | None:
+def memory_dir(which: str | None = None) -> Path | None:
     """Where the memory index is kept: next to the data for one fixed root, otherwise in the
     twin's own volume, one folder per workspace, so the data itself stays read-only."""
     if os.environ.get("DITTO_DATA_ROOT"):
         return None
-    folder = Path(os.environ.get("DITTO_MEMORY", "/memory")) / workspace.active()
+    folder = Path(os.environ.get("DITTO_MEMORY", "/memory")) / (which or workspace.active())
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError:
@@ -53,6 +53,20 @@ def memory_dir() -> Path | None:
 
 def twin_state():
     return _states.get(data_root(), memory_dir())
+
+
+def warm_up() -> None:
+    """Load the twin of the data shown now, then of the other side, so that switching between
+    the synthetic persona and your own data on the page waits for nothing."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        twin_state()
+        return
+    shown = workspace.active()
+    for which in (shown, workspace.OWN if shown == workspace.DEMO else workspace.DEMO):
+        try:
+            _states.get(workspace.root(which), memory_dir(which))
+        except (OSError, ValueError):
+            continue  # a side that cannot load yet is tried again on its first use
 
 
 def data_source() -> str:

@@ -41,11 +41,10 @@ async function optional<T>(url: string): Promise<T | null> {
 }
 
 async function loadOverview(): Promise<Overview> {
-  const [footprint, twin] = await Promise.all([
+  // All at once: none of them depends on another.
+  const [footprint, twin, persona, face, evaluation] = await Promise.all([
     getJson<Footprint>("/api/footprint"),
     getJson<TwinInfo>("/api/twin"),
-  ]);
-  const [persona, face, evaluation] = await Promise.all([
     optional<PersonaResponse>("/api/persona"),
     optional<FaceInfo>("/api/face"),
     optional<{ available: boolean }>("/api/eval"),
@@ -180,31 +179,40 @@ function Person({ overview }: { overview: Overview }) {
 // when it switches to other data. Browsers without view transitions just change.
 type Motion = "forward" | "back" | "swap";
 
+const TRANSITION_GRACE_MS = 500;
+
 function transition(motion: Motion, update: () => void) {
-  const doc = document as Document & { startViewTransition?: (change: () => void) => unknown };
+  const doc = document as Document & {
+    startViewTransition?: (change: () => void) => { skipTransition?: () => void };
+  };
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  if (!doc.startViewTransition || still) {
+  // A hidden page draws nothing, so a transition there would hold the change until it is shown.
+  if (!doc.startViewTransition || still || document.visibilityState !== "visible") {
     update();
     return;
   }
   document.documentElement.dataset.motion = motion;
-  doc.startViewTransition(() => flushSync(update));
+  // The change happens once: from the transition, or without it if the page is not drawing.
+  let done = false;
+  const change = () => {
+    if (done) return;
+    done = true;
+    flushSync(update);
+  };
+  const started = doc.startViewTransition(change);
+  window.setTimeout(() => {
+    if (done) return;
+    started.skipTransition?.();
+    change();
+  }, TRANSITION_GRACE_MS);
 }
 
-// The studio behind the page: two slow lights (the person's sand, the copy's violet), rings
-// spreading out like copies of copies, a faint grid and a fine grain.
+// The studio behind the page: soft lights (the person's sand, the copy's violet), rings
+// spreading out like copies of copies, a faint grid and a fine grain. Still, so it costs nothing.
 function Backdrop() {
   return (
     <div className="backdrop" aria-hidden="true">
       <div className="backdrop-grid" />
-      <div className="backdrop-light violet" />
-      <div className="backdrop-light sand" />
-      <div className="backdrop-light lilac" />
-      <div className="backdrop-rings">
-        {[0, 1, 2, 3].map((ring) => (
-          <span key={ring} style={{ animationDelay: `${-ring * 4.5}s` }} />
-        ))}
-      </div>
       <div className="backdrop-grain" />
     </div>
   );
@@ -223,7 +231,9 @@ export function App() {
   useEffect(load, [load]);
 
   const demo = state.kind === "ok" && state.overview.footprint.data_source === "demo";
-  const [switching, setSwitching] = useState(false);
+  // The side being switched to: the switch moves at once, the page follows when its data is in.
+  const [pending, setPending] = useState<"demo" | "own" | null>(null);
+  const shown = pending ?? (demo ? "demo" : "own");
 
   const go = (next: Step) => {
     if (next === step) return;
@@ -234,7 +244,8 @@ export function App() {
   // Switch between the synthetic persona and your own data, without restarting anything.
   // An own twin with no data yet starts at step 0.
   async function choose(which: "demo" | "own") {
-    setSwitching(true);
+    if (pending || which === shown) return;
+    setPending(which);
     try {
       const response = await fetch("/api/build/workspace", {
         method: "POST",
@@ -251,15 +262,15 @@ export function App() {
       transition("swap", () => {
         setState({ kind: "ok", overview });
         setStep(next);
+        setPending(null);
       });
     } catch {
       setState({ kind: "error" });
-    } finally {
-      setSwitching(false);
+      setPending(null);
     }
   }
   return (
-    <div className="page">
+    <div className={`page ${pending ? "switching" : ""}`}>
       <Backdrop />
       <header className="topbar">
         <div className="brand">
@@ -268,11 +279,11 @@ export function App() {
           <span className="brand-tagline">ο ίδιος, ξανά</span>
         </div>
         {state.kind === "ok" && (
-          <div className="switch" data-active={demo ? "demo" : "own"} role="group" aria-label="Ποια δεδομένα">
-            <button className={demo ? "active" : ""} onClick={() => void choose("demo")} disabled={switching}>
+          <div className="switch" data-active={shown} role="group" aria-label="Ποια δεδομένα">
+            <button className={shown === "demo" ? "active" : ""} onClick={() => void choose("demo")}>
               Άρης · παράδειγμα
             </button>
-            <button className={demo ? "" : "active"} onClick={() => void choose("own")} disabled={switching}>
+            <button className={shown === "own" ? "active" : ""} onClick={() => void choose("own")}>
               Το δικό μου twin
             </button>
           </div>

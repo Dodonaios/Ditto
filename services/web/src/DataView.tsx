@@ -14,8 +14,8 @@ export function DataView({ footprint }: { footprint: Footprint }) {
     return (
       <p className="notice">
         {footprint.data_source === "own"
-          ? "Ο φάκελος DATA_DIR δεν έχει ακόμα δεδομένα. Ανέβασέ τα από το βήμα 0, ή τρέξε το ingest."
-          : "Δεν υπάρχουν ακόμα κανονικοποιημένα δεδομένα: ξεκίνα από το βήμα 0."}
+          ? "Δεν υπάρχουν ακόμα δεδομένα: ρίξε τα exports σου στο βήμα 0."
+          : "Δεν υπάρχουν ακόμα δεδομένα: ξεκίνα από το βήμα 0."}
       </p>
     );
   }

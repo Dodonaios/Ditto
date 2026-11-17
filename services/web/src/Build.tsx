@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getJson } from "./api";
 import { Ditto } from "./Ditto";
-import { DittoScene } from "./DittoScene";
 
 // Step 0: build a twin from the page. Data → who consents → the steps → done.
 // The same steps as the command line, run by the builder service; counts only come back.
@@ -174,12 +173,10 @@ function DataScreen({
   const [results, setResults] = useState<UploadResult[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [gulps, setGulps] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
 
   async function send(files: FileList | null) {
     if (!files || files.length === 0) return;
-    setGulps((count) => count + 1);
     const form = new FormData();
     form.append("kind", kind);
     for (const file of Array.from(files)) form.append("files", file);
@@ -237,8 +234,7 @@ function DataScreen({
             }}
             onClick={() => picker.current?.click()}
           >
-            <DittoScene size={128} gulp={gulps} eager={over} />
-            <div className="drop-title">{busy ? "Το Ditto τα διαβάζει…" : "Σύρε εδώ αρχεία ή zip"}</div>
+            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip"}</div>
             <div className="hint" style={{ margin: 0 }}>
               ή πάτα για να τα διαλέξεις
             </div>
@@ -522,10 +518,6 @@ function DoneScreen({ onFinished }: { onFinished: (step: "persona" | "twin") => 
           </p>
         </div>
       </div>
-      <p className="hint" style={{ marginTop: 14 }}>
-        Η μνήμη του χτίζεται στο παρασκήνιο την πρώτη φορά που θα του μιλήσεις. Το LoRA δεν χτίζεται από εδώ:
-        θέλει κάρτα γραφικών, και ο οδηγός είναι στο README.
-      </p>
       <div className="build-actions">
         <button className="send" onClick={() => onFinished("persona")}>
           Δες το Persona Model
