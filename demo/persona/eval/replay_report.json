@@ -1,0 +1,1085 @@
+{
+ "subject": "Άρης Δελής",
+ "cases": 16,
+ "engines": {
+  "twin": {
+   "measures": {
+    "script": 1.0,
+    "bursts": 0.865,
+    "length": 0.587,
+    "surface": 0.99,
+    "words": 0.227
+   },
+   "failed": 0
+  },
+  "baseline": {
+   "measures": {
+    "script": 1.0,
+    "bursts": 0.583,
+    "length": 0.559,
+    "surface": 0.964,
+    "words": 0.232
+   },
+   "failed": 0
+  }
+ },
+ "judge": {
+  "by": "openai:gpt-6-luna",
+  "pairs": {
+   "twin vs baseline": {
+    "twin": 7,
+    "baseline": 9,
+    "tie": 0,
+    "failed": 0
+   }
+  },
+  "engines": {
+   "twin": {
+    "meaning": 2.25,
+    "style": 3.56,
+    "wins": 7
+   },
+   "baseline": {
+    "meaning": 2.5,
+    "style": 2.81,
+    "wins": 9
+   }
+  }
+ },
+ "rows": [
+  {
+   "id": "whatsapp:1df56b603184:000072",
+   "kind": "dm",
+   "with": [
+    "Ελένη Δελή"
+   ],
+   "context": [
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Μόνο για τα γεμιστά;"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "και για εσάς λίγο"
+     ]
+    },
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Άτιμε.",
+      "Καλημέρα. Είδα ότι έχει κρύο εκεί πάνω, ντύσου."
+     ]
+    }
+   ],
+   "reference": [
+    "καλημέρα",
+    "φοράω ζακέτα"
+   ],
+   "answers": {
+    "twin": [
+     "καλημέρα μάνα",
+     "θα ντυθώ, μην ανησυχείς"
+    ],
+    "baseline": [
+     "Καλημέρα! Θα ντυθώ καλά, μην ανησυχείς 😊"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.5676,
+     "surface": 1.0,
+     "words": 0.3296
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.525,
+     "surface": 0.9677,
+     "words": 0.3878
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:1df56b603184:000075",
+   "kind": "dm",
+   "with": [
+    "Ελένη Δελή"
+   ],
+   "context": [
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Άτιμε.",
+      "Καλημέρα. Είδα ότι έχει κρύο εκεί πάνω, ντύσου."
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "καλημέρα",
+      "φοράω ζακέτα"
+     ]
+    },
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Ζακέτα δεν φτάνει."
+     ]
+    }
+   ],
+   "reference": [
+    "έχω και μπουφάν στην τσάντα",
+    "δεν το φοράω αλλά το έχω"
+   ],
+   "answers": {
+    "twin": [
+     "καλά ρε μάνα",
+     "θα βάλω και μπουφάν"
+    ],
+    "baseline": [
+     "Έβαλα και μπουφάν, μην ανησυχείς 😄"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.6154,
+     "surface": 1.0,
+     "words": 0.2357
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.6538,
+     "surface": 0.9815,
+     "words": 0.2709
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:1df56b603184:000078",
+   "kind": "dm",
+   "with": [
+    "Ελένη Δελή"
+   ],
+   "context": [
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Ζακέτα δεν φτάνει."
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "έχω και μπουφάν στην τσάντα",
+      "δεν το φοράω αλλά το έχω"
+     ]
+    },
+    {
+     "author": "Ελένη Δελή",
+     "is_subject": false,
+     "messages": [
+      "Άρη."
+     ]
+    }
+   ],
+   "reference": [
+    "εντάξει θα το φορέσω"
+   ],
+   "answers": {
+    "twin": [
+     "εντάξει ρε μάνα",
+     "θα το φορέσω"
+    ],
+    "baseline": [
+     "εντάξει, εντάξει 😅",
+     "το φοράω τώρα, μην αγχώνεσαι"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.7143,
+     "surface": 1.0,
+     "words": 0.8597
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.4255,
+     "surface": 1.0,
+     "words": 0.5831
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:5314cae77838:000084",
+   "kind": "group",
+   "with": [
+    "Φώτης Καλός",
+    "Μυρτώ Σαρρή",
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Φώτης Καλός",
+     "is_subject": false,
+     "messages": [
+      "diavazw"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "ase mas na kanoume oti den diavazeis"
+     ]
+    },
+    {
+     "author": "Φώτης Καλός",
+     "is_subject": false,
+     "messages": [
+      "thelw xordes"
+     ]
+    }
+   ],
+   "reference": [
+    "den kseroume ti theleis",
+    "tha einai ekplhksh"
+   ],
+   "answers": {
+    "twin": [
+     "gia poio re foth",
+     "exoume 38, dose titlo na sou steilw ta swsta"
+    ],
+    "baseline": [
+     "xordes tha sou dosoume, gamo den tha paixoume 😛"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.6885,
+     "surface": 1.0,
+     "words": 0.1987
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.8936,
+     "surface": 1.0,
+     "words": 0.4206
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:5314cae77838:000088",
+   "kind": "group",
+   "with": [
+    "Φώτης Καλός",
+    "Μυρτώ Σαρρή",
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Φώτης Καλός",
+     "is_subject": false,
+     "messages": [
+      "thelw xordes"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "den kseroume ti theleis",
+      "tha einai ekplhksh"
+     ]
+    },
+    {
+     "author": "Φώτης Καλός",
+     "is_subject": false,
+     "messages": [
+      "euxaristw gia tis xordes",
+      "kai to vivlio"
+     ]
+    }
+   ],
+   "reference": [
+    "to vivlio htan idea ths myrtws",
+    "oi xordes htan anagkh"
+   ],
+   "answers": {
+    "twin": [
+     "parakalw",
+     "alla den exoume agorasei tipota akoma, min mas valeis kai deadline"
+    ],
+    "baseline": [
+     "na sai kala re, alla den eipame oti auta einai to dwro 😛"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.6933,
+     "surface": 1.0,
+     "words": 0.0732
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.9286,
+     "surface": 1.0,
+     "words": 0.0452
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:5314cae77838:000092",
+   "kind": "group",
+   "with": [
+    "Φώτης Καλός",
+    "Μυρτώ Σαρρή",
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "to vivlio htan idea ths myrtws",
+      "oi xordes htan anagkh"
+     ]
+    },
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "xaxaxa"
+     ]
+    },
+    {
+     "author": "Φώτης Καλός",
+     "is_subject": false,
+     "messages": [
+      "tha tis allaksw avrio"
+     ]
+    }
+   ],
+   "reference": [
+    "tha to pisteuw otan to akousw"
+   ],
+   "answers": {
+    "twin": [
+     "teleia, na tis allakseis prin tis kanoume dwro pali"
+    ],
+    "baseline": [
+     "kala, krata tis palies gia na kseroume ti na sou paroume tou xronou 😛"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.5686,
+     "surface": 1.0,
+     "words": 0.0825
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.4203,
+     "surface": 1.0,
+     "words": 0.0727
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000165",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "panta les 6 kai erxesai 6 kai 20"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "6 kai 10. kata meso oro"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "sabbato exoume ta genethlia tou foth",
+      "ti tou pairnoume"
+     ]
+    }
+   ],
+   "reference": [
+    "xordes",
+    "paizei me tis idies apo to martio"
+   ],
+   "answers": {
+    "twin": [
+     "ti budget exoume?",
+     "egw tha tou pairna ena kalo thermos gia tis eksormhseis",
+     "an exei idi, tote kala mas paei ena faghto kai na dialeksei autos pou tha to plhrwsei"
+    ],
+    "baseline": [
+     "Ti tou aresei afton ton kairo? Na tou paroume kati pou tha xrhsimopoiei, oxi allo ena doro gia to ntoulapi 😄"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 0.6667,
+     "length": 0.2516,
+     "surface": 0.8333,
+     "words": 0.2329
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.3704,
+     "surface": 0.9882,
+     "words": 0.1072
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000168",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "sabbato exoume ta genethlia tou foth",
+      "ti tou pairnoume"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "xordes",
+      "paizei me tis idies apo to martio"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "auto den einai dwro einai paremvash"
+     ]
+    }
+   ],
+   "reference": [
+    "einai kai ta dyo",
+    "kai ena vivlio na mhn fanei"
+   ],
+   "answers": {
+    "twin": [
+     "tote ena pedal",
+     "na akougetai allo xwris na allaksei sygxordies"
+    ],
+    "baseline": [
+     "swsta. tote xordes kai ena setlist ap thn arxh, na mhn akoume ta idia apo to martio"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.7213,
+     "surface": 1.0,
+     "words": 0.2012
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.5301,
+     "surface": 1.0,
+     "words": 0.3797
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000172",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "auto den einai dwro einai paremvash"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "einai kai ta dyo",
+      "kai ena vivlio na mhn fanei"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "xaxa ok",
+      "pairneis esy tis xordes egw to vivlio"
+     ]
+    }
+   ],
+   "reference": [
+    "nai",
+    "vale 15 o kathenas"
+   ],
+   "answers": {
+    "twin": [
+     "teleia",
+     "to dwro paramenei kai paremvash"
+    ],
+    "baseline": [
+     "egine, tis xordes apo mena. esy vriskεις vivlio pou na mhn ton allaksei kiolas 😂"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.5789,
+     "surface": 1.0,
+     "words": 0.0
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.275,
+     "surface": 1.0,
+     "words": 0.0896
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000175",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "xaxa ok",
+      "pairneis esy tis xordes egw to vivlio"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "nai",
+      "vale 15 o kathenas"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "pws phge h parousiash"
+     ]
+    }
+   ],
+   "reference": [
+    "kala",
+    "milaga grhgora sthn arxh",
+    "meta eida oti o stelios kouna to kefali kai hremhsa"
+   ],
+   "answers": {
+    "twin": [
+     "kala phge",
+     "20 lepta gia ourές kai retries. den eklapsa"
+    ],
+    "baseline": [
+     "Kala phge telika, eixa ligo agxos sthn arxh alla meta kyliσε mia xara"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 0.6667,
+     "length": 0.6543,
+     "surface": 1.0,
+     "words": 0.1664
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.3333,
+     "length": 0.8519,
+     "surface": 0.9911,
+     "words": 0.3855
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000179",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "pws phge h parousiash"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "kala",
+      "milaga grhgora sthn arxh",
+      "meta eida oti o stelios kouna to kefali kai hremhsa"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "eidate. sou eipa oti tha paei kala"
+     ]
+    }
+   ],
+   "reference": [
+    "mou to eipes",
+    "den se pisteuw pote alla exeis synhthws dikio"
+   ],
+   "answers": {
+    "twin": [
+     "nai, esy to eixes provlepsei",
+     "to kounhma tou stelio htan to health check mou"
+    ],
+    "baseline": [
+     "nai re, eixes dikio telika 😅"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.7733,
+     "surface": 1.0,
+     "words": 0.1989
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.4828,
+     "surface": 1.0,
+     "words": 0.2052
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:ace6a5139afa:000182",
+   "kind": "dm",
+   "with": [
+    "Μυρτώ Σαρρή"
+   ],
+   "context": [
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "eidate. sou eipa oti tha paei kala"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "mou to eipes",
+      "den se pisteuw pote alla exeis synhthws dikio"
+     ]
+    },
+    {
+     "author": "Μυρτώ Σαρρή",
+     "is_subject": false,
+     "messages": [
+      "tha to typwsw auto"
+     ]
+    }
+   ],
+   "reference": [
+    "mhn"
+   ],
+   "answers": {
+    "twin": [
+     "typwse to",
+     "na yparxei apodeiksh gia thn epomenh fora pou tha exeis dikio"
+    ],
+    "baseline": [
+     "typwse to kai valto sto psygeio na to thymamai thn epomenh fora pou den se pistevw"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.0423,
+     "surface": 1.0,
+     "words": 0.0716
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.0366,
+     "surface": 1.0,
+     "words": 0.0626
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:fad990602a1c:000113",
+   "kind": "dm",
+   "with": [
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "agxos?"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "nai",
+      "alla tha to kanw",
+      "exw grapsei olo to keimeno leksh pros leksh",
+      "den tha to diavasw alla prepei na yparxei"
+     ]
+    },
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "tha eimai sthn prwth seira"
+     ]
+    }
+   ],
+   "reference": [
+    "kouna to kefali opou kai opou",
+    "voithaei"
+   ],
+   "answers": {
+    "twin": [
+     "teleia",
+     "an kollhsw tha ftais esy pithanotata"
+    ],
+    "baseline": [
+     "teleia, an kollisw tha se koitaw na mou kaneis sign oti ta paw kala 😅"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.8837,
+     "surface": 1.0,
+     "words": 0.0279
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.5507,
+     "surface": 1.0,
+     "words": 0.0235
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:fad990602a1c:000116",
+   "kind": "dm",
+   "with": [
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "tha eimai sthn prwth seira"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "kouna to kefali opou kai opou",
+      "voithaei"
+     ]
+    },
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "poly kalh omilia"
+     ]
+    }
+   ],
+   "reference": [
+    "euxaristw",
+    "se eida pou kounages to kefali"
+   ],
+   "answers": {
+    "twin": [
+     "euxaristw re",
+     "to kefali to kounouses ontws h to eixes valei sto programma"
+    ],
+    "baseline": [
+     "euxaristw re, xairomai pou sou arese!"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.5556,
+     "surface": 1.0,
+     "words": 0.6274
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.925,
+     "surface": 0.5,
+     "words": 0.4438
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  },
+  {
+   "id": "whatsapp:fad990602a1c:000119",
+   "kind": "dm",
+   "with": [
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "poly kalh omilia"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "euxaristw",
+      "se eida pou kounages to kefali"
+     ]
+    },
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "mou to zhthses"
+     ]
+    }
+   ],
+   "reference": [
+    "douleupse"
+   ],
+   "answers": {
+    "twin": [
+     "to kserw",
+     "kai htan poly peistikos o sygcronismos"
+    ],
+    "baseline": [
+     "xaxa swsta, ekana to signalo kai to ekteleses"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.1915,
+     "surface": 1.0,
+     "words": 0.0
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.2,
+     "surface": 1.0,
+     "words": 0.0
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "baseline"
+   }
+  },
+  {
+   "id": "whatsapp:fad990602a1c:000121",
+   "kind": "dm",
+   "with": [
+    "Στέλιος Ράπτης"
+   ],
+   "context": [
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "mou to zhthses"
+     ]
+    },
+    {
+     "author": "Άρης Δελής",
+     "is_subject": true,
+     "messages": [
+      "douleupse"
+     ]
+    },
+    {
+     "author": "Στέλιος Ράπτης",
+     "is_subject": false,
+     "messages": [
+      "thn epomenh fora 40 lepta"
+     ]
+    }
+   ],
+   "reference": [
+    "thn epomenh fora 20 lepta pali",
+    "alla pio arga"
+   ],
+   "answers": {
+    "twin": [
+     "40 lepta oxi",
+     "sta 20 to kefali sou doulepse arketa"
+    ],
+    "baseline": [
+     "40 lepta mono an kounas to kefali kai sta dyo merh"
+    ]
+   },
+   "failed": {},
+   "measures": {
+    "twin": {
+     "script": 1.0,
+     "bursts": 1.0,
+     "length": 0.898,
+     "surface": 1.0,
+     "words": 0.3195
+    },
+    "baseline": {
+     "script": 1.0,
+     "bursts": 0.5,
+     "length": 0.88,
+     "surface": 1.0,
+     "words": 0.2315
+    }
+   },
+   "verdicts": {
+    "twin vs baseline": "twin"
+   }
+  }
+ ]
+}
