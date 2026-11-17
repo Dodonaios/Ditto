@@ -62,7 +62,7 @@ jobs:
         run: docker compose up --build --detach --wait
       - name: Το συνθετικό παράδειγμα πέρασε από την pipeline
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-connrefused \
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors \
             http://localhost:5173/api/footprint | tee footprint.json
           grep --quiet '"available":true' footprint.json
           grep --quiet '"defined":true' footprint.json
@@ -88,8 +88,8 @@ jobs:
       - name: Το twin API και το web απαντούν
         run: |
           curl --fail --silent --show-error http://localhost:8000/health
-          curl --fail --silent --show-error --retry 5 --retry-connrefused http://localhost:5173/api/health
-          curl --fail --silent --show-error --retry 5 --retry-connrefused http://localhost:5173/api/build/health
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://localhost:5173/api/health
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-all-errors http://localhost:5173/api/build/health
       - name: Τα βήματα της pipeline βλέπουν τους φακέλους τους
         run: |
           for service in ingest dataset analyze train face; do
