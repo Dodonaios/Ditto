@@ -73,6 +73,13 @@ services:
         condition: service_healthy
       builder:
         condition: service_healthy
+    # Έτοιμο όταν ο server της σελίδας απαντά, όχι μόλις ξεκινήσει το container.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
   # Το χτίσιμο ενός twin από τη σελίδα (βήμα «0 Δημιουργία»): τα ίδια βήματα με τη γραμμή
   # εντολών, ως εργασίες. Ακούει μόνο μέσα στο δίκτυο του compose· η σελίδα το καλεί.
