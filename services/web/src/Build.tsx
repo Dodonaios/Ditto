@@ -65,6 +65,7 @@ const RAW_LABELS: Record<string, string> = {
   notes: "Σημειώσεις",
   instagram: "Instagram",
   facebook: "Facebook",
+  messenger: "Messenger",
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -217,8 +218,9 @@ function DataScreen({
           <p className="hint">
             Όλα μαζί, όπως τα κατέβασες: zip του WhatsApp, το .mbox του Gmail, το zip του Instagram ή του
             Facebook, έγγραφα και σημειώσεις. Το σύστημα αναγνωρίζει μόνο του τι είναι το καθένα. Από το
-            Instagram και το Facebook κρατά μόνο τις φωτογραφίες· τα μηνύματα άλλων και τα στοιχεία του
-            λογαριασμού δεν γράφονται πουθενά.
+            Instagram και το Facebook κρατά τις φωτογραφίες και τα μηνύματά σου (DMs). Τα αιτήματα
+            μηνυμάτων, οι φωτογραφίες μέσα στα μηνύματα και τα στοιχεία του λογαριασμού δεν γράφονται
+            πουθενά.
           </p>
           <div
             className={`drop big ${over ? "over" : ""}`}

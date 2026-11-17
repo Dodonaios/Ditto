@@ -78,7 +78,8 @@ export const SOURCES: Record<string, { label: string; icon: (p: IconProps) => Re
   email: { label: "Emails", icon: MailIcon },
   document: { label: "Έγγραφα", icon: DocIcon },
   note: { label: "Σημειώσεις", icon: NoteIcon },
-  instagram: { label: "Φωτογραφίες", icon: CameraIcon },
+  instagram: { label: "Instagram", icon: CameraIcon },
+  messenger: { label: "Messenger", icon: ChatIcon },
 };
 
 // For the sidebar and the first screen.
