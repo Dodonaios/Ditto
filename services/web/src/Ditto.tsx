@@ -42,6 +42,33 @@ const MOUTH_PATH = (() => {
   return `M${pair(at(MOUTH.left))} ${[...top, at(MOUTH.right), ...bottom].map((q) => `L${pair(q)}`).join(" ")} Z`;
 })();
 
+// The logo: the person (a sand circle) and Ditto taking their place beside them.
+export function DittoLogo({ height = 30 }: { height?: number }) {
+  const id = useId().replace(/:/g, "");
+  return (
+    <svg className="logo" width={(height * 40) / 30} height={height} viewBox="0 0 40 30" aria-hidden="true">
+      <defs>
+        <radialGradient id={`${id}-body`} cx="34%" cy="30%" r="85%">
+          <stop offset="0%" stopColor="#e6dbf5" />
+          <stop offset="55%" stopColor="#c8b3e6" />
+          <stop offset="100%" stopColor="#8f77bd" />
+        </radialGradient>
+      </defs>
+      <circle className="logo-person" cx="13" cy="15" r="11" fill="none" stroke="var(--sand)" strokeWidth="1.6" />
+      <svg className="logo-ditto" x="13" y="4" width="26" height="23" viewBox="0 0 120 104" overflow="visible">
+        <g className="logo-ditto-body">
+          <path d={BODY} fill={`url(#${id}-body)`} />
+          <path d={MOUTH_PATH} fill="#1d1424" />
+          {EYES.map((eye) => {
+            const [x, y] = at(eye);
+            return <circle key={x} cx={x} cy={y} r={2.6} fill="#1d1424" />;
+          })}
+        </g>
+      </svg>
+    </svg>
+  );
+}
+
 export function Ditto({ size = 120, mood = "idle" }: { size?: number; mood?: DittoMood }) {
   const id = useId().replace(/:/g, "");
   return (

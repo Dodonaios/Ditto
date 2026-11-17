@@ -65,7 +65,11 @@ export type TwinInfo =
 // The person's portrait and the points of their face: x, y in 0..1 of the portrait, z depth.
 export type FaceInfo =
   | { available: false }
-  | { available: true; portrait: string; size: number; landmarks: [number, number, number][] };
+  | { available: true; portrait: string; mask?: string; size: number; landmarks: [number, number, number][] };
+
+// The person cut out of their photo's background, where the face step made a mask.
+export const maskStyle = (mask: string | null): React.CSSProperties =>
+  mask ? { maskImage: `url(${mask})`, WebkitMaskImage: `url(${mask})`, maskSize: "cover", WebkitMaskSize: "cover" } : {};
 
 export type Why = {
   persona: { id: string; section: SectionKey; text: string }[];
