@@ -719,7 +719,14 @@ details.evidence[open] > summary::before {
 
 .chat-as {
   font-size: 12px;
+  line-height: 18px;
   color: var(--text-faint);
+}
+
+.kinds-row {
+  flex-basis: 100%;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .chat-as select {
