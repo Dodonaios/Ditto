@@ -112,7 +112,7 @@ only the ones that really shaped it; either list may be empty.
 # What each kind of text is called in the prompt, and where samples of it come from.
 WRITE_KINDS: dict[str, tuple[str, set[str]]] = {
     "email": ("an email", {"email"}),
-    "message": ("a chat message", {"whatsapp"}),
+    "message": ("a chat message", {"whatsapp", "instagram", "messenger"}),
     "note": ("a note or a short text", {"note", "document"}),
 }
 SAMPLES = 3

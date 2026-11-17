@@ -112,6 +112,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   email: "email",
   document: "έγγραφο",
   note: "σημείωση",
+  instagram: "Instagram",
+  messenger: "Messenger",
 };
 
 export const SECTION_LABELS: Record<SectionKey, string> = {

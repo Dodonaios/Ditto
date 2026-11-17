@@ -144,7 +144,7 @@ def zipped(path: Path, entries: dict[str, bytes]) -> Path:
     return path
 
 
-def test_an_instagram_zip_keeps_only_photos_and_the_profile_list(tmp_path):
+def test_an_instagram_zip_keeps_photos_the_profile_list_and_dms(tmp_path):
     raw = tmp_path / "raw"
     archive = zipped(
         tmp_path / "in" / "instagram-someone.zip",
@@ -161,12 +161,15 @@ def test_an_instagram_zip_keeps_only_photos_and_the_profile_list(tmp_path):
 
     result = uploads.place(archive, "instagram-someone.zip", "auto", raw)
 
-    assert result == {"kind": "instagram", "files": 3, "dropped": 4}
+    # The DMs are kept (they reach the twin only with everyone's consent); the photos sent
+    # in them, and the account's details, are not.
+    assert result == {"kind": "instagram", "files": 4, "dropped": 3}
     kept = sorted(p.relative_to(raw).as_posix() for p in raw.rglob("*") if p.is_file())
     assert kept == [
         "instagram/instagram-someone/media/other/1.heic",
         "instagram/instagram-someone/media/other/2.jpg",
         "instagram/instagram-someone/your_instagram_activity/media/profile_photos.json",
+        "instagram/instagram-someone/your_instagram_activity/messages/inbox/friend_1/message_1.json",
     ]
 
 

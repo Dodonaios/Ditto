@@ -58,7 +58,7 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 
 ## Key features
 
-- **Four sources.** WhatsApp (Android and iPhone), emails (`.mbox` from Google Takeout), documents (`.docx`, `.pdf`, `.txt`, `.md`) and notes, in one common schema.
+- **Six sources.** WhatsApp (Android and iPhone), Instagram and Messenger messages (from Meta's «Download your information», with its broken Greek fixed), emails (`.mbox` from Google Takeout), documents (`.docx`, `.pdf`, `.txt`, `.md`) and notes, in one common schema.
 - **Consent before anything else.** A conversation is kept only if everyone who writes in it has consented. What is refused is never written anywhere.
 - **An inspectable Persona Model.** Every claim points at real messages. A claim with no evidence is dropped.
 - **Style per audience.** The same person writes greeklish to friends, proper Greek to their mother and careful prose in emails. So does the twin.
@@ -164,7 +164,7 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
 - A person always starts the pipeline on real data, from the command line or from step 0 of the page.
 - Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page ("Διαγραφή" on its card), and all of them with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
-- The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip only the photos are written; other people's messages and the account details never reach the disk.
+- The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip the photos and the text of conversations (DMs) are written, as a WhatsApp export is. A conversation reaches the twin only if everyone who writes in it has consented. Message requests, photos and videos sent in messages, and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
 
 ## Status
@@ -198,7 +198,7 @@ What has and has not been verified, as of 17 November 2026:
    | `email/` | The `.mbox` from Google Takeout |
    | `documents/` | `.docx`, `.pdf`, `.txt`, `.md` |
    | `notes/` | `.txt`, `.md` |
-   | `instagram/`, `facebook/` | The export as unzipped. Only the `face` step takes photos from it, and it reads `.heic` too. On Instagram, profile photos are the ones listed in `your_instagram_activity/media/profile_photos.json`; elsewhere, the ones in a folder with "profile" in its name. Keep only the `media/` and `your_instagram_activity/media/` folders: the others hold account details and other people's messages. |
+   | `instagram/`, `facebook/` | The export as unzipped. The `face` step takes photos from it, and it reads `.heic` too. On Instagram, profile photos are the ones listed in `your_instagram_activity/media/profile_photos.json`; elsewhere, the ones in a folder with "profile" in its name. Ingest reads the messages from `messages/inbox/*/message_*.json`. Keep only the `media/`, `your_instagram_activity/media/` and `messages/inbox/` folders (on Facebook `your_facebook_activity/messages/inbox/`): the others hold account details. |
 
    If the name of a document or note starts with a date (`2026-03-14 Title.md`), that is taken as its date.
 
