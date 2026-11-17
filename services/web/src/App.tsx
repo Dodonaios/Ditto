@@ -15,7 +15,7 @@ import {
 import { Build } from "./Build";
 import { Compare } from "./Compare";
 import { DataView } from "./DataView";
-import { DittoLogo } from "./Ditto";
+import { DITTO_BACKDROP, DittoLogo } from "./Ditto";
 import { DittoScene } from "./DittoScene";
 import { EvalView } from "./EvalView";
 import { ChartIcon, ColumnsIcon, UsersIcon } from "./Icons";
@@ -225,11 +225,14 @@ function transition(motion: Motion, update: () => void) {
 }
 
 // The studio behind the page: soft lights (the person's sand, the copy's violet), rings
-// spreading out like copies of copies, a faint grid and a fine grain. Still, so it costs nothing.
+// spreading out like copies of copies, a faint grid, a big soft Ditto, and a fine grain.
+// Still, so it costs nothing.
 function Backdrop() {
   return (
     <div className="backdrop" aria-hidden="true">
       <div className="backdrop-grid" />
+      <div className="backdrop-glow" />
+      <div className="backdrop-ditto" style={{ backgroundImage: DITTO_BACKDROP }} />
       <div className="backdrop-grain" />
     </div>
   );
