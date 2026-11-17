@@ -10,6 +10,7 @@ type Screen = "data" | "people" | "build" | "done";
 
 type BuildInfo = {
   mode: "demo" | "own";
+  storage: "volume" | "folder";
   can_upload: boolean;
   raw: Record<string, number>;
   consent_saved: boolean;
@@ -84,6 +85,15 @@ const STATE_MARKS: Record<StepView["state"], string> = {
   skipped: "–",
 };
 
+// What the builder says about a file it could not take, in plain words.
+const UPLOAD_REASONS: Record<string, string> = {
+  "unknown file type": "δεν αναγνωρίστηκε τι είδους αρχείο είναι",
+  "this file does not fit that kind": "δεν ταιριάζει στο είδος που διάλεξες",
+  "unsafe path": "το zip έχει αρχεία με ύποπτες διαδρομές",
+  "too many files in the zip": "το zip έχει πάρα πολλά αρχεία",
+  "the zip unpacks to too much data": "το zip ανοίγει σε πάρα πολλά δεδομένα",
+};
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function errorOf(response: Response): Promise<string> {
@@ -147,7 +157,17 @@ function Steps({ status }: { status: Status | null }) {
   );
 }
 
-function DataScreen({ info, onInfo, next }: { info: BuildInfo; onInfo: () => void; next: () => void }) {
+function DataScreen({
+  info,
+  onInfo,
+  onForget,
+  next,
+}: {
+  info: BuildInfo;
+  onInfo: () => void;
+  onForget: () => void;
+  next: () => void;
+}) {
   const [kind, setKind] = useState("auto");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<UploadResult[]>([]);
@@ -187,32 +207,21 @@ function DataScreen({ info, onInfo, next }: { info: BuildInfo; onInfo: () => voi
           <h3>Ο Άρης, από τα ωμά του δεδομένα</h3>
           <p className="hint">
             Αυτό είναι το συνθετικό παράδειγμα: τα exports ενός επινοημένου ανθρώπου, μέσα στο repo. Θα
-            χτιστεί από την αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για δικά σου
-            δεδομένα, όρισε <code>DATA_DIR</code> στο <code>.env</code> και ξανασήκωσε το project.
+            χτιστεί από την αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για το δικό σου
+            twin, πάτα «Το δικό μου twin» επάνω δεξιά.
           </p>
         </>
       ) : (
         <>
-          <h3>Ανέβασε τα exports σου</h3>
+          <h3>Ρίξε εδώ τα exports σου</h3>
           <p className="hint">
-            Μένουν στον φάκελο <code>DATA_DIR</code>, σε αυτόν τον υπολογιστή, εκτός repo. Από τα zip του
-            Instagram και του Facebook κρατιούνται μόνο οι φωτογραφίες: τα μηνύματα άλλων και τα στοιχεία
-            του λογαριασμού δεν γράφονται πουθενά.
+            Όλα μαζί, όπως τα κατέβασες: zip του WhatsApp, το .mbox του Gmail, το zip του Instagram ή του
+            Facebook, έγγραφα και σημειώσεις. Το σύστημα αναγνωρίζει μόνο του τι είναι το καθένα. Από το
+            Instagram και το Facebook κρατά μόνο τις φωτογραφίες· τα μηνύματα άλλων και τα στοιχεία του
+            λογαριασμού δεν γράφονται πουθενά.
           </p>
-          <div className="upload-row">
-            <label>
-              Τι ανεβάζεις:{" "}
-              <select value={kind} onChange={(event) => setKind(event.target.value)}>
-                {info.kinds.map((key) => (
-                  <option key={key} value={key}>
-                    {KIND_LABELS[key] ?? key}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
           <div
-            className={`drop ${over ? "over" : ""}`}
+            className={`drop big ${over ? "over" : ""}`}
             onDragOver={(event) => {
               event.preventDefault();
               setOver(true);
@@ -225,22 +234,46 @@ function DataScreen({ info, onInfo, next }: { info: BuildInfo; onInfo: () => voi
             }}
             onClick={() => picker.current?.click()}
           >
-            {busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip, ή πάτα για να διαλέξεις"}
+            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip"}</div>
+            <div className="hint" style={{ margin: 0 }}>
+              ή πάτα για να τα διαλέξεις
+            </div>
             <input ref={picker} type="file" multiple hidden onChange={(event) => void send(event.target.files)} />
           </div>
           {problem && <p className="notice">{problem}</p>}
           {results.length > 0 && (
             <ul className="uploads">
               {results.map((result, index) => (
-                <li key={index} className={result.ok ? "" : "bad"}>
-                  {result.name}:{" "}
-                  {result.ok
-                    ? `${RAW_LABELS[result.kind ?? ""] ?? result.kind}, ${result.files} αρχεία${result.dropped ? `, ${result.dropped} αγνοήθηκαν` : ""}`
-                    : result.reason}
+                <li key={index} className={result.ok ? "good" : "bad"}>
+                  <span className="upload-mark">{result.ok ? "✓" : "✗"}</span>
+                  <span className="upload-name">{result.name}</span>
+                  <span className="upload-what">
+                    {result.ok
+                      ? `${RAW_LABELS[result.kind ?? ""] ?? result.kind} · ${result.files} ${result.files === 1 ? "αρχείο" : "αρχεία"}${result.dropped ? ` (${result.dropped} αγνοήθηκαν)` : ""}`
+                      : UPLOAD_REASONS[result.reason ?? ""] ?? result.reason}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
+          <details className="advanced">
+            <summary>Προχωρημένα: πες εσύ τι είναι τα αρχεία</summary>
+            <label>
+              Είδος:{" "}
+              <select value={kind} onChange={(event) => setKind(event.target.value)}>
+                {info.kinds.map((key) => (
+                  <option key={key} value={key}>
+                    {KIND_LABELS[key] ?? key}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </details>
+          <p className="hint storage">
+            {info.storage === "volume"
+              ? "Μένουν σε αυτόν τον υπολογιστή, σε έναν χώρο του Docker εκτός repo (χωρίς κρυπτογράφηση), μέχρι να τα σβήσεις."
+              : "Μένουν στον φάκελο DATA_DIR που όρισες στο .env, σε αυτόν τον υπολογιστή."}
+          </p>
         </>
       )}
       <div className="raw-counts">
@@ -258,6 +291,11 @@ function DataScreen({ info, onInfo, next }: { info: BuildInfo; onInfo: () => voi
         <button className="send" disabled={sources.length === 0} onClick={next}>
           Συνέχεια
         </button>
+        {info.mode === "own" && info.storage === "volume" && sources.length > 0 && (
+          <button className="ghost danger" onClick={onForget}>
+            Διαγραφή όλων των δεδομένων μου
+          </button>
+        )}
       </div>
     </section>
   );
@@ -496,7 +534,13 @@ function DoneScreen({ onFinished }: { onFinished: (step: "persona" | "twin") => 
   );
 }
 
-export function Build({ onFinished }: { onFinished: (step: "persona" | "twin") => void }) {
+export function Build({
+  onFinished,
+  onChanged,
+}: {
+  onFinished: (step: "persona" | "twin") => void;
+  onChanged: () => void;
+}) {
   const [screen, setScreen] = useState<Screen>("data");
   const [info, setInfo] = useState<BuildInfo | null>(null);
   const [problem, setProblem] = useState(false);
@@ -507,6 +551,22 @@ export function Build({ onFinished }: { onFinished: (step: "persona" | "twin") =
       .catch(() => setProblem(true));
   }, []);
   useEffect(load, [load]);
+
+  // Everything of your own, gone: the exports, the consent list and all that was built from them.
+  async function forget() {
+    const sure = window.confirm(
+      "Να σβηστούν όλα τα δικά σου δεδομένα από αυτόν τον υπολογιστή; Τα exports, η λίστα συναίνεσης και ό,τι χτίστηκε από αυτά. Δεν αναιρείται.",
+    );
+    if (!sure) return;
+    await fetch("/api/build/own/forget", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true }),
+    });
+    setScreen("data");
+    load();
+    onChanged();
+  }
 
   if (problem) return <p className="notice">Η υπηρεσία χτισίματος (builder) δεν απαντά.</p>;
   if (!info) return <p className="hint">Φόρτωση…</p>;
@@ -519,7 +579,9 @@ export function Build({ onFinished }: { onFinished: (step: "persona" | "twin") =
           </span>
         ))}
       </nav>
-      {screen === "data" && <DataScreen info={info} onInfo={load} next={() => setScreen("people")} />}
+      {screen === "data" && (
+        <DataScreen info={info} onInfo={load} onForget={() => void forget()} next={() => setScreen("people")} />
+      )}
       {screen === "people" && <PeopleScreen next={() => setScreen("build")} />}
       {screen === "build" && <BuildScreen info={info} next={() => setScreen("done")} />}
       {screen === "done" && <DoneScreen onFinished={onFinished} />}

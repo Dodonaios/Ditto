@@ -172,7 +172,7 @@ function Person({ overview }: { overview: Overview }) {
         <p className="hint">
           {demo
             ? "Συνθετικό παράδειγμα: ο Άρης δεν υπάρχει. Τα ίδια βήματα τρέχουν σε πραγματικά δεδομένα, με τη συναίνεση όσων γράφουν."
-            : "Τα δικά σου δεδομένα, από τον φάκελο DATA_DIR, σε αυτόν τον υπολογιστή."}
+            : "Τα δικά σου δεδομένα, σε αυτόν τον υπολογιστή, εκτός repo. Τα σβήνεις όποτε θες από το βήμα 0."}
         </p>
       </div>
     </section>
@@ -192,6 +192,28 @@ export function App() {
   useEffect(load, [load]);
 
   const demo = state.kind === "ok" && state.overview.footprint.data_source === "demo";
+  const [switching, setSwitching] = useState(false);
+
+  // Switch between the synthetic persona and your own data, without restarting anything.
+  // An own twin with no data yet starts at step 0.
+  async function choose(which: "demo" | "own") {
+    setSwitching(true);
+    try {
+      const response = await fetch("/api/build/workspace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: which }),
+      });
+      if (response.ok) {
+        const answer = (await response.json()) as { own_has_data: boolean };
+        if (which === "own" && !answer.own_has_data) setStep("build");
+        else if (which === "demo" && step === "build") setStep("data");
+      }
+      load();
+    } finally {
+      setSwitching(false);
+    }
+  }
   return (
     <div className="page">
       <header className="topbar">
@@ -201,7 +223,14 @@ export function App() {
           <span className="brand-tagline">ο ίδιος, ξανά</span>
         </div>
         {state.kind === "ok" && (
-          <span className={`tag ${demo ? "warn" : "accent"}`}>{demo ? "Συνθετικό παράδειγμα" : "Δικά σου δεδομένα"}</span>
+          <div className="switch" role="group" aria-label="Ποια δεδομένα">
+            <button className={demo ? "active" : ""} onClick={() => void choose("demo")} disabled={switching}>
+              Άρης · παράδειγμα
+            </button>
+            <button className={demo ? "" : "active"} onClick={() => void choose("own")} disabled={switching}>
+              Το δικό μου twin
+            </button>
+          </div>
         )}
       </header>
 
@@ -213,6 +242,8 @@ export function App() {
           <Person overview={state.overview} />
           {step === "build" && (
             <Build
+              key={state.overview.footprint.data_source}
+              onChanged={load}
               onFinished={(next) => {
                 load();
                 setStep(next);

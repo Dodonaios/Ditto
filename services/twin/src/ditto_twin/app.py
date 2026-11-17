@@ -10,7 +10,7 @@ from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse
 
 import ditto_llm
-from ditto_schema import SCHEMA_VERSION, load_split
+from ditto_schema import SCHEMA_VERSION, load_split, workspace
 from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations, read_messages
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
@@ -23,7 +23,7 @@ from .memory import load_embedder
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Build the memory in the background, so the first question does not wait for it.
-    threading.Thread(target=lambda: _states.get(data_root()), daemon=True).start()
+    threading.Thread(target=twin_state, daemon=True).start()
     yield
 
 
@@ -31,7 +31,35 @@ app = FastAPI(title="Ditto twin API", version=__version__, lifespan=lifespan)
 
 
 def data_root() -> Path:
-    return Path(os.environ.get("DITTO_DATA_ROOT", "/data"))
+    """The data the page shows right now. One fixed root when DITTO_DATA_ROOT is set (tests,
+    the command line); otherwise the workspace chosen on the page, read on every request, so
+    switching between the synthetic persona and your own data needs no restart."""
+    explicit = os.environ.get("DITTO_DATA_ROOT")
+    return Path(explicit) if explicit else workspace.root()
+
+
+def memory_dir() -> Path | None:
+    """Where the memory index is kept: next to the data for one fixed root, otherwise in the
+    twin's own volume, one folder per workspace, so the data itself stays read-only."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        return None
+    folder = Path(os.environ.get("DITTO_MEMORY", "/memory")) / workspace.active()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return folder
+
+
+def twin_state():
+    return _states.get(data_root(), memory_dir())
+
+
+def data_source() -> str:
+    """Whose data this is: "own" (your own) or "demo" (the synthetic persona)."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        return workspace.OWN if os.environ.get("DITTO_DATA_SOURCE") else workspace.DEMO
+    return workspace.active()
 
 
 @app.get("/health")
@@ -50,8 +78,7 @@ def footprint() -> dict:
     normalized = data_root() / "normalized"
     report = normalized / REPORT_FILE
     conversations = normalized / CONVERSATIONS_FILE
-    # Whose data this is: the person's own folder (DATA_DIR), or the synthetic persona.
-    source = "own" if os.environ.get("DITTO_DATA_SOURCE") else "demo"
+    source = data_source()
     if not report.is_file() or not conversations.is_file():
         return {"available": False, "data_source": source}
 
@@ -137,7 +164,7 @@ def _llm() -> ditto_llm.LLM | None:
 @app.get("/twin")
 def twin() -> dict:
     """Who the twin is, who can talk to it, and whether it can answer right now."""
-    state = _states.get(data_root())
+    state = twin_state()
     if state is None:
         return {"available": False}
     llm = _llm()
@@ -157,7 +184,7 @@ def twin() -> dict:
 @app.post("/chat")
 def chat(request: ChatRequest) -> dict:
     """One turn: the twin's messages, and what explains them."""
-    state = _states.get(data_root())
+    state = twin_state()
     if state is None:
         return {"available": False, "reason": "no_persona"}
     if not request.message.strip():
@@ -185,7 +212,7 @@ MAX_TASK_CHARS = 2000
 def write_piece(request: WriteRequest) -> dict:
     """A whole piece (email, message, note) written as the person would. Basic engine only:
     the LoRA learned from dialogs, not from emails or notes."""
-    state = _states.get(data_root())
+    state = twin_state()
     if state is None:
         return {"available": False, "reason": "no_persona"}
     task = request.task.strip()
@@ -226,7 +253,7 @@ def evaluation() -> dict:
     The report of the synthetic persona ships with the repo, so a clean clone can show it.
     """
     report = data_root() / "eval" / "replay_report.json"
-    if not report.is_file() and not os.environ.get("DITTO_DATA_SOURCE"):
+    if not report.is_file() and data_source() == workspace.DEMO:
         report = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
         report = report / "replay_report.json"
     if not report.is_file():

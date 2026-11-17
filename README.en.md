@@ -135,13 +135,14 @@ For every reply of the person that was set aside, each engine is given the conve
 
 **How we protect privacy**
 
-- Real data lives outside the repository, in the folder that `DATA_DIR` names. `.gitignore`, a script and CI keep data, models and keys out of git.
+- Real data lives outside the repository, in a Docker volume or in the folder that `DATA_DIR` names. `.gitignore`, a script and CI keep data, models and keys out of git.
 - Each subject has a consent list. Anyone who is not on it has not consented, and every conversation they write in is refused whole.
-- Each container sees only the folders it needs. Raw data is read-only everywhere.
+- Each container sees only the folders it needs. Raw data is read-only everywhere except in the builder, when you upload exports. The twin API sees the data read-only and keeps its memory index in a volume of its own.
 - Pipeline steps print counts only, never names or text.
 - Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
 - A person always starts the pipeline on real data, from the command line or from step 0 of the page.
+- Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. It is deleted from the page ("delete all my data") or with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
 - The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip only the photos are written; other people's messages and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
 
@@ -156,7 +157,9 @@ What has and has not been verified, as of 16 November 2026:
 
 ## With your own data
 
-The easiest way is step **0 Build** on the page: do steps 1 and 2 below, start the project again, and upload the exports from the page. The consent list is made there, from the names found. The command-line way:
+**From the page, with no setup:** press **"Το δικό μου twin"** ("my own twin") at the top right. In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you press "delete all my data". The switch moves between Aris and your own twin without a restart.
+
+**With your own folder (`DATA_DIR`), from the command line:**
 
 1. Create a data folder **outside the repository**, for example `D:/DittoData`. Not inside OneDrive, Dropbox or any other synced folder, and ideally on an encrypted disk.
 

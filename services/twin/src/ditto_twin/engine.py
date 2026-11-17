@@ -209,7 +209,9 @@ class TwinState:
         )
 
 
-def load_state(root: Path, embedder: Embedder | None) -> TwinState | None:
+def load_state(
+    root: Path, embedder: Embedder | None, memory_dir: Path | None = None
+) -> TwinState | None:
     """The twin's state from root, or None while there is no Persona Model to speak from."""
     persona = load_persona(root / "analysis")
     split = load_split(root / "split")
@@ -219,7 +221,7 @@ def load_state(root: Path, embedder: Embedder | None) -> TwinState | None:
     conversations = read_conversations(root / "normalized")
     messages = list(read_messages(root / "normalized"))
     train = [m for m in messages if split.in_train(m.conversation_id, m.sequence)]
-    memory_dir = root / "memory"
+    memory_dir = memory_dir or root / "memory"
     index = MemoryIndex(
         build_memories(conversations, messages, split),
         embedder,
@@ -245,7 +247,7 @@ class StateCache:
         self._stamp: tuple | None = None
         self._state: TwinState | None = None
 
-    def get(self, root: Path) -> TwinState | None:
+    def get(self, root: Path, memory_dir: Path | None = None) -> TwinState | None:
         files = [root / "analysis" / SNAPSHOT_FILE, root / "normalized" / MESSAGES_FILE]
         stamp = (str(root), *(f.stat().st_mtime_ns if f.is_file() else None for f in files))
         with self._lock:
@@ -253,7 +255,7 @@ class StateCache:
                 if not self._embedder_loaded:
                     self._embedder = self._embedder_factory()
                     self._embedder_loaded = True
-                self._state = load_state(root, self._embedder)
+                self._state = load_state(root, self._embedder, memory_dir)
                 self._stamp = stamp
             return self._state
 

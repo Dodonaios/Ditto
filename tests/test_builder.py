@@ -205,9 +205,12 @@ def test_cost_is_known_only_for_checked_prices():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("DITTO_BUILD_WORK", str(tmp_path / "work"))
+    monkeypatch.setenv("DITTO_DEMO_ROOT", str(tmp_path / "work"))
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_STATE", str(tmp_path / "state"))
     monkeypatch.setenv("DITTO_BUILD_DEMO", str(PERSONA))
-    monkeypatch.delenv("DITTO_DATA_SOURCE", raising=False)
+    monkeypatch.delenv("DITTO_OWN_IS_FOLDER", raising=False)
+    monkeypatch.delenv("SUBJECT_ID", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     from ditto_builder import app as builder_app
 
@@ -260,7 +263,7 @@ def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
 
 
 def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):
-    monkeypatch.setenv("DITTO_DATA_SOURCE", "own")
+    assert client.post("/workspace", json={"active": "own"}).json()["active"] == "own"
 
     sent = client.post(
         "/upload",
@@ -278,6 +281,38 @@ def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):
     # One chat: no telling who exported it, so nobody is marked as the person.
     assert not any(row["me"] for row in rows)
     assert client.get("/info").json()["can_upload"]
+    # Your own data lives in its own place, never in the synthetic persona's.
+    assert (tmp_path / "own" / "subject_01" / "raw" / "whatsapp").is_dir()
+    assert not (tmp_path / "work" / "raw").exists()
+
+
+def test_switching_workspaces_and_forgetting_your_data(client, tmp_path):
+    assert client.get("/workspace").json() == {
+        "active": "demo",
+        "own_has_data": False,
+        "storage": "volume",
+    }
+    assert client.post("/workspace", json={"active": "nobody"}).status_code == 400
+
+    client.post("/workspace", json={"active": "own"})
+    client.post("/upload", files={"files": ("chat.txt", io.BytesIO(WHATSAPP_CHAT.encode()))})
+    assert client.get("/workspace").json()["own_has_data"]
+    # The choice is shared through the state folder, so the twin API sees it too.
+    assert (tmp_path / "state" / "active").read_text(encoding="utf-8").strip() == "own"
+
+    assert client.post("/own/forget", json={}).status_code == 400  # needs confirming
+    after = client.post("/own/forget", json={"confirm": True}).json()
+    assert after == {"active": "own", "own_has_data": False, "storage": "volume"}
+    assert list((tmp_path / "own" / "subject_01").iterdir()) == []
+    # The synthetic persona's files are untouched.
+    assert (PERSONA / "raw" / "whatsapp").is_dir()
+
+
+def test_a_data_dir_folder_is_never_deleted_from_the_page(client, monkeypatch):
+    monkeypatch.setenv("DITTO_OWN_IS_FOLDER", "yes")
+
+    assert client.get("/workspace").json()["active"] == "own"  # DATA_DIR set: starts with it
+    assert client.post("/own/forget", json={"confirm": True}).status_code == 403
 
 
 def test_estimate_counts_what_the_analysis_would_send(tmp_path):

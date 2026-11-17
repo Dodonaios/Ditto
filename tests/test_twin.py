@@ -364,6 +364,34 @@ def test_write_api(root, monkeypatch):
     assert client.post("/write", json={**task, "kind": "poem"}).status_code == 422
 
 
+def test_twin_api_follows_the_workspace_chosen_on_the_page(root, tmp_path, monkeypatch):
+    from ditto_schema import workspace
+    from ditto_twin import app as twin_app
+
+    # As in the container: no fixed root; the synthetic persona and your own data side by side.
+    monkeypatch.delenv("DITTO_DATA_ROOT")
+    monkeypatch.setenv("DITTO_DEMO_ROOT", str(root))
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("DITTO_MEMORY", str(tmp_path / "memory"))
+    monkeypatch.delenv("DITTO_OWN_IS_FOLDER", raising=False)
+    client = TestClient(twin_app.app)
+
+    demo = client.get("/footprint").json()
+    assert demo["available"] and demo["data_source"] == "demo"
+    assert client.get("/twin").json()["available"]
+
+    workspace.set_active("own")  # what the builder does when you press "my own twin"
+    own = client.get("/footprint").json()
+    assert own == {"available": False, "data_source": "own"}
+    assert client.get("/twin").json() == {"available": False}
+    assert client.get("/eval").json() == {"available": False}  # no synthetic report here
+
+    workspace.set_active("demo")
+    assert client.get("/twin").json()["available"]
+    assert (tmp_path / "memory" / "demo").is_dir()  # the index is kept apart from the data
+
+
 def test_twin_api_before_there_is_a_persona(root):
     from ditto_twin import app as twin_app
 
