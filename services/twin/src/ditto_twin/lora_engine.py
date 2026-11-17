@@ -45,8 +45,10 @@ def build_messages(state: TwinState, request: ChatRequest) -> list[dict[str, str
     return chat_messages(state.name, [them] if known else [], turns, group=False)
 
 
-def answer(state: TwinState, request: ChatRequest) -> dict:
-    """One turn from the LoRA engine. Same shape as the basic engine's answer."""
+def _complete(
+    state: TwinState, request: ChatRequest, count: int = 1, temperature: float = 0.7
+) -> list[str]:
+    """The model server's answers to this turn: up to `count` texts, one per choice."""
     base = endpoint()
     if base is None:
         raise LoraError("No model server: set TWIN_MODEL_ENDPOINT.")
@@ -54,7 +56,8 @@ def answer(state: TwinState, request: ChatRequest) -> dict:
         "model": os.environ.get("TWIN_MODEL_NAME", "").strip() or "ditto-lora",
         "messages": build_messages(state, request),
         "max_tokens": 256,
-        "temperature": 0.7,
+        "temperature": temperature,
+        "n": count,
     }
     headers = {"Content-Type": "application/json"}
     key = os.environ.get("TWIN_MODEL_API_KEY", "").strip()
@@ -65,17 +68,43 @@ def answer(state: TwinState, request: ChatRequest) -> dict:
     )
     try:
         with urllib.request.urlopen(call, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-            text = json.load(response)["choices"][0]["message"]["content"]
+            choices = json.load(response)["choices"]
+            texts = [choice["message"]["content"] or "" for choice in choices[:count]]
     except urllib.error.HTTPError as error:
         raise LoraError(f"The model server answered with status {error.code}.") from error
     except (urllib.error.URLError, TimeoutError) as error:
         raise LoraError("The model server could not be reached.") from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise LoraError("The model server's answer was not understood.") from error
+    if not texts:
+        raise LoraError("The model server's answer was not understood.")
+    return texts
 
+
+def answer(state: TwinState, request: ChatRequest) -> dict:
+    """One turn from the LoRA engine. Same shape as the basic engine's answer."""
     return {
         "available": True,
         "engine": NAME,
-        "messages": split_turn(text or "")[:MAX_MESSAGES],
+        "messages": split_turn(_complete(state, request)[0])[:MAX_MESSAGES],
         "why": None,
     }
+
+
+def proposals(state: TwinState, request: ChatRequest, count: int) -> list[list[str]]:
+    """A few different answers to this turn, each a burst of messages, for the LLM to pick from.
+
+    Sampled a little warmer than a single answer, so they differ. A server that returns
+    fewer than asked (an older one gives one) is asked again until there are enough.
+    """
+    found: list[list[str]] = []
+    for _ in range(count):
+        for text in _complete(state, request, count - len(found), temperature=0.9):
+            burst = split_turn(text)[:MAX_MESSAGES]
+            if burst and burst not in found:
+                found.append(burst)
+        if len(found) >= count:
+            break
+    if not found:
+        raise LoraError("The model server gave only empty answers.")
+    return found[:count]
