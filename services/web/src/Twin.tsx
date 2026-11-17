@@ -181,7 +181,11 @@ export function Twin({
   portrait: string | null;
   mask: string | null;
 }) {
-  const [interlocutor, setInterlocutor] = useState<string>("");
+  // Who the twin is talking to: the first person it knows, to start with; "" is someone unknown,
+  // a choice of its own that nothing replaces.
+  const [interlocutor, setInterlocutor] = useState<string>(() =>
+    info.available && info.interlocutors.length > 0 ? info.interlocutors[0].id : "",
+  );
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [whys, setWhys] = useState<(Why | null)[]>([]);
@@ -194,12 +198,6 @@ export function Twin({
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (info.available && info.interlocutors.length > 0 && interlocutor === "") {
-      setInterlocutor(info.interlocutors[0].id);
-    }
-  }, [info, interlocutor]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" });
@@ -376,12 +374,15 @@ export function Twin({
               </button>
             </div>
             {writing && (
-              <div className="mode" role="group" aria-label="Τι να γράψει">
-                {(Object.keys(KIND_LABELS) as Kind[]).map((key) => (
-                  <button key={key} className={kind === key ? "active" : ""} onClick={() => setKind(key)}>
-                    {KIND_LABELS[key]}
-                  </button>
-                ))}
+              // A row of its own, so choosing a note (no recipient, a shorter line) moves nothing.
+              <div className="kinds-row">
+                <div className="mode" role="group" aria-label="Τι να γράψει">
+                  {(Object.keys(KIND_LABELS) as Kind[]).map((key) => (
+                    <button key={key} className={kind === key ? "active" : ""} onClick={() => setKind(key)}>
+                      {KIND_LABELS[key]}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
