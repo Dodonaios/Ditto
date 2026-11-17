@@ -8,7 +8,9 @@ answers on the OpenAI chat API, so the twin API can use it as its second engine:
 Then, on the machine that runs the twin, set in .env:
     TWIN_MODEL_ENDPOINT=http://<address of the GPU machine>:8001/v1
 
-One request at a time; this is for a demo, not for load.
+One request at a time; this is for a demo, not for load. A request may ask for a few
+answers at once (`n`, as in the OpenAI API): the twin's "LoRA + LLM" engine asks for
+three and lets the LLM pick one.
 """
 
 import os
@@ -17,6 +19,8 @@ import time
 from pathlib import Path
 
 from .lora import DEFAULT_BASE_MODEL, OUTPUT_DIR, load_base_model, prompt_text, setting
+
+MAX_CHOICES = 4
 
 
 def create_app(root: Path):
@@ -45,6 +49,7 @@ def create_app(root: Path):
         messages: list[ChatMessage]
         max_tokens: int = 256
         temperature: float = 0.7
+        n: int = 1  # answers to sample, at most MAX_CHOICES
 
     app = FastAPI(title="Ditto LoRA model server")
 
@@ -61,6 +66,8 @@ def create_app(root: Path):
         ).to(model.device)
         prompt_length = inputs["input_ids"].shape[-1]
         sample = request.temperature > 0
+        # Several answers in one pass; without sampling they would all be the same.
+        count = max(1, min(request.n, MAX_CHOICES)) if sample else 1
         with lock, torch.inference_mode():
             output = model.generate(
                 **inputs,
@@ -68,9 +75,13 @@ def create_app(root: Path):
                 do_sample=sample,
                 temperature=request.temperature if sample else None,
                 top_p=0.9 if sample else None,
+                num_return_sequences=count,
                 pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
             )
-        text = tokenizer.decode(output[0][prompt_length:], skip_special_tokens=True)
+        texts = [
+            tokenizer.decode(sequence[prompt_length:], skip_special_tokens=True).strip()
+            for sequence in output
+        ]
         return {
             "id": f"chatcmpl-{int(time.time() * 1000)}",
             "object": "chat.completion",
@@ -78,10 +89,11 @@ def create_app(root: Path):
             "model": request.model,
             "choices": [
                 {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": text.strip()},
+                    "index": index,
+                    "message": {"role": "assistant", "content": text},
                     "finish_reason": "stop",
                 }
+                for index, text in enumerate(texts)
             ],
         }
 

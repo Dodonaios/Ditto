@@ -29,7 +29,7 @@ type Piece = {
 };
 
 const KIND_LABELS: Record<Kind, string> = { email: "Email", message: "Μήνυμα", note: "Σημείωση" };
-type EngineKey = "llm" | "lora";
+type EngineKey = "llm" | "lora" | "both";
 
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
 type Bubble = { role: "them" | "twin"; text: string; answer?: number };
@@ -43,6 +43,28 @@ const REASONS: Record<string, string> = {
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The "LoRA + LLM" engine: the answers the LoRA wrote, the one the LLM picked, and its reason.
+function PickCard({ pick }: { pick: NonNullable<Why["pick"]> }) {
+  return (
+    <>
+      <div className="why-label">Τι πρότεινε το LoRA, τι διάλεξε το LLM</div>
+      {pick.reason && <p className="why-item">{pick.reason}</p>}
+      <ol className="proposals">
+        {pick.proposals.map((burst, index) => (
+          <li key={index} className={index === pick.chosen ? "chosen" : ""}>
+            {burst.map((message, line) => (
+              <span key={line} className="proposal-line">
+                {message}
+              </span>
+            ))}
+            {index === pick.chosen && <span className="tag accent">διαλέχτηκε</span>}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
 
 function WhyPanel({ why, title }: { why: Why | null | undefined; title: string }) {
   if (why === null) {
@@ -73,6 +95,7 @@ function WhyPanel({ why, title }: { why: Why | null | undefined; title: string }
   return (
     <aside className="why">
       <h3>{title}</h3>
+      {why.pick && <PickCard pick={why.pick} />}
       <div className="why-label">Από το Persona Model</div>
       {why.persona.length === 0 && <p className="why-item">Κανένα συγκεκριμένο στοιχείο.</p>}
       {why.persona.map((item) => (
@@ -189,7 +212,10 @@ export function Twin({
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [whys, setWhys] = useState<(Why | null)[]>([]);
-  const [engine, setEngine] = useState<EngineKey>("llm");
+  // With a LoRA server and an LLM key, the twin answers with both: the LoRA proposes, the LLM picks.
+  const [engine, setEngine] = useState<EngineKey>(() =>
+    info.available && info.lora && info.can_answer ? "both" : "llm",
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -313,10 +339,12 @@ export function Twin({
   const nameOf = (id: string | null) =>
     info.interlocutors.find((person) => person.id === id)?.name ?? "κάποιον άγνωστο";
   const writing = mode === "write";
-  const canSend = writing || engine === "llm" ? info.can_answer : info.lora !== null;
+  const needsLlm = writing || engine !== "lora";
+  const needsLora = !writing && engine !== "llm";
+  const canSend = (!needsLlm || info.can_answer) && (!needsLora || info.lora !== null);
   return (
     <>
-      {!info.can_answer && (engine === "llm" || writing) && (
+      {!info.can_answer && needsLlm && (
         <p className="notice">{REASONS.no_llm_key}</p>
       )}
       <div className="twin">
@@ -356,6 +384,13 @@ export function Twin({
                 </button>
                 <button className={engine === "lora" ? "active" : ""} onClick={() => setEngine("lora")}>
                   LoRA
+                </button>
+                <button
+                  className={engine === "both" ? "active" : ""}
+                  onClick={() => setEngine("both")}
+                  title="Το LoRA γράφει τρεις απαντήσεις και το LLM διαλέγει αυτή που θα έστελνε ο άνθρωπος"
+                >
+                  LoRA + LLM
                 </button>
               </div>
             )}

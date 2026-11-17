@@ -15,7 +15,7 @@ from ditto_schema.io import CONVERSATIONS_FILE, REPORT_FILE, read_conversations,
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
-from . import __version__, lora_engine
+from . import __version__, lora_engine, pick
 from .engine import ChatRequest, StateCache, WriteRequest, answer, write
 from .memory import load_embedder
 
@@ -203,18 +203,19 @@ def chat(request: ChatRequest) -> dict:
         return {"available": False, "reason": "no_persona"}
     if not request.message.strip():
         return {"available": False, "reason": "empty_message"}
-    if request.engine == "lora":
-        if lora_engine.endpoint() is None:
-            return {"available": False, "reason": "no_model_server"}
-        try:
-            return lora_engine.answer(state, request)
-        except lora_engine.LoraError as error:
-            return {"available": False, "reason": "model_server_error", "detail": str(error)}
-    llm = _llm()
-    if llm is None:
+    if request.engine in ("lora", "both") and lora_engine.endpoint() is None:
+        return {"available": False, "reason": "no_model_server"}
+    llm = _llm() if request.engine != "lora" else None
+    if request.engine != "lora" and llm is None:
         return {"available": False, "reason": "no_llm_key"}
     try:
+        if request.engine == "lora":
+            return lora_engine.answer(state, request)
+        if request.engine == "both":
+            return pick.answer(state, llm, request)
         return answer(state, llm, request)
+    except lora_engine.LoraError as error:
+        return {"available": False, "reason": "model_server_error", "detail": str(error)}
     except ditto_llm.LLMError as error:
         return {"available": False, "reason": "llm_error", "detail": str(error)}
 

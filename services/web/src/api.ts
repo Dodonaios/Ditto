@@ -81,6 +81,8 @@ export type Why = {
     date: string;
     lines: { author: string; is_subject: boolean; text: string }[];
   }[];
+  // Only with the "LoRA + LLM" engine: the LoRA's answers, the one picked, and why.
+  pick?: { proposals: string[][]; chosen: number; reason: string };
 };
 
 export type ChatResponse =

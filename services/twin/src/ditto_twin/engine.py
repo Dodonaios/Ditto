@@ -148,7 +148,8 @@ class Turn(BaseModel):
 class ChatRequest(BaseModel):
     interlocutor: str | None = None  # a person id from the data, or None for a stranger
     mode: Literal["chat", "decision"] = "chat"
-    engine: Literal["llm", "lora"] = "llm"  # the basic engine, or Krikri with the LoRA
+    # The basic engine, Krikri with the LoRA, or both: the LoRA proposes and the LLM picks.
+    engine: Literal["llm", "lora", "both"] = "llm"
     history: list[Turn] = []
     message: str
 

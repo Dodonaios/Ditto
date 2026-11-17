@@ -64,7 +64,7 @@ The page follows the path from raw data to answers. In step 0 the twin is built 
 - **It answers, writes and decides.** In decision mode it takes a position on a dilemma, using the person's decision patterns. In write mode it writes a whole email, message or note the way the person would write it to that recipient, with texts of the same kind that the person wrote as samples.
 - **It explains why.** Every answer shows which Persona Model items were applied and which memories were recalled. Inside the conversation the twin never cites sources.
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
-- **Two engines.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs.
+- **Two engines, and both together.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs. Together, the LoRA writes three answers in the person's voice and the LLM picks the one they would send.
 - **Built from the page.** No command line: upload the exports (WhatsApp zip, `.mbox`, Instagram zip, documents), choose who you are and who has consented from the names found, and press "Build". Before the analysis you see the estimated cost. Without `DATA_DIR` it rebuilds the synthetic persona.
 - **A face from the socials.** The system finds the person in the photos of their exports, starting from their profile photos, and picks the best portrait. On the page it becomes a 3D face that blinks and speaks while the messages arrive. It is always labelled "AI twin".
 - **Measurable fidelity.** A replay test on replies the system has never seen, with a baseline and a blind judge.
@@ -110,10 +110,11 @@ flowchart LR
 
 Shared code: `shared/schema` (data schema, split, Persona Model, the protocol for message bursts) and `shared/llm` (a provider-agnostic LLM interface).
 
-**The twin's two engines**
+**The twin's engines**
 
 - **LLM:** a large model through an API, from OpenAI or Anthropic. Its prompt holds the Persona Model and the relevant memories. It runs anywhere with one key.
 - **LoRA:** Llama-Krikri-8B-Instruct by ILSP, with a LoRA trained on the dialogs. Here the style lives in the model's weights, and the prompt says only the person's name and who they are talking to. It needs a machine with a GPU.
+- **LoRA + LLM:** when both are there, the LoRA writes three answers and the LLM, with the Persona Model and the memories, picks the one the person would send. The words are always the LoRA's; the LLM only chooses, and says why. So the answer keeps the person's natural, often terse voice, and the choice keeps it to what they know and would say. The why panel shows all three proposals.
 
 ## Approach and rationale
 
@@ -271,7 +272,7 @@ This runs on a machine with an NVIDIA card. It is sized for 8 GB of GPU memory (
 | 4. Start the model server. `http://localhost:8001/health` should show `"lora": true`. | `docker compose --profile lora up -d lora-server` |
 | 5. Set `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` in `.env` and restart the twin. | `docker compose up -d` |
 
-The training result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. The chat gets an LLM / LoRA switch, and the replay test also measures the LoRA engine.
+The training result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. The chat gets an LLM / LoRA / LoRA + LLM switch, with LoRA + LLM chosen by default, and the replay test also measures both new engines.
 
 If the twin runs on another machine, set `TWIN_MODEL_ENDPOINT=http://<address of the GPU machine>:8001/v1` there. The server has no password, so open it only on a local or private network.
 

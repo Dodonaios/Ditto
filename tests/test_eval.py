@@ -24,7 +24,7 @@ from ditto_schema.persona import (
     StyleProfile,
 )
 from ditto_schema.protocol import MESSAGE_BREAK
-from ditto_twin import engine, lora_engine
+from ditto_twin import engine, lora_engine, pick
 
 REPO = Path(__file__).resolve().parent.parent
 PERSONA = REPO / "demo" / "persona"
@@ -56,6 +56,10 @@ class FakeLLM:
             return engine.TwinAnswer(messages=["nai re", "ok"], persona_used=[], memories_used=[])
         if schema is replay.PlainAnswer:
             return replay.PlainAnswer(messages=["Ναι, φυσικά! Θα χαρώ πολύ."])
+        if schema is pick.Pick:
+            return pick.Pick(
+                choice=2, reason="Έτσι απαντά στη Μυρτώ.", persona_used=["s1"], memories_used=[]
+            )
         # The judge: prefer the candidate that repeats the real reply word for word.
         real = prompt.split("The real reply:\n")[1].split("\n\nCandidate A:")[0]
         first = prompt.split("Candidate A:\n")[1].split("\n\nCandidate B:")[0]
@@ -251,6 +255,75 @@ def test_chat_api_switches_engines(root, monkeypatch):
     assert client.get("/twin").json()["lora"] == lora_engine.NAME
     body = client.post("/chat", json={"engine": "lora", "message": "ela"}).json()
     assert body["reason"] == "model_server_error"  # nothing listens there
+
+
+# --- LoRA + LLM: the LoRA proposes, the LLM picks ----------------------------
+
+
+def test_lora_proposals_are_several_and_different(root, monkeypatch):
+    state = engine.load_state(root, None)
+    request = engine.ChatRequest(interlocutor="myrto", engine="both", message="pame?")
+    asked = []
+    # An older server gives one answer per call, and repeats itself once.
+    replies = iter(["nai", "nai", f"oxi{MESSAGE_BREAK}avrio", "isws"])
+
+    def fake_urlopen(call, timeout):
+        asked.append(json.loads(call.data)["n"])
+        reply = {"choices": [{"message": {"content": next(replies)}}]}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://gpu-box:8001/v1")
+    monkeypatch.setattr(lora_engine.urllib.request, "urlopen", fake_urlopen)
+
+    # It asks for what is still missing, at most three times, and keeps only different answers.
+    assert lora_engine.proposals(state, request, 3) == [["nai"], ["oxi", "avrio"]]
+    assert asked == [3, 2, 2]
+
+
+def test_both_engine_keeps_the_lora_words_and_the_llm_choice(root, monkeypatch):
+    state = engine.load_state(root, None)
+    burst = [["nai"], ["oxi re", "avrio"], ["den kserw"]]
+    monkeypatch.setattr(lora_engine, "proposals", lambda state, request, count: burst)
+    llm = FakeLLM()
+    request = engine.ChatRequest(interlocutor="myrto", engine="both", message="pame vrahos?")
+
+    result = pick.answer(state, llm, request)
+
+    assert result["messages"] == ["oxi re", "avrio"]  # the second, word for word
+    assert result["engine"] == f"{lora_engine.NAME} + fake:test"
+    assert result["why"]["pick"] == {
+        "proposals": burst,
+        "chosen": 1,
+        "reason": "Έτσι απαντά στη Μυρτώ.",
+    }
+    assert [item["id"] for item in result["why"]["persona"]] == ["s1"]
+    system, prompt = llm.calls[-1]
+    assert "Choose the one you, Άρης Δελής, would really send." in system
+    assert "Answer 2:\n  oxi re\n  avrio" in prompt
+    assert prompt.endswith("Choose now, as Άρης Δελής.")
+
+
+def test_both_engine_with_one_proposal_asks_no_llm(root, monkeypatch):
+    state = engine.load_state(root, None)
+    monkeypatch.setattr(lora_engine, "proposals", lambda state, request, count: [["nai"]])
+    llm = FakeLLM()
+
+    result = pick.answer(state, llm, engine.ChatRequest(engine="both", message="ela"))
+
+    assert result["messages"] == ["nai"] and llm.calls == []
+    assert result["why"]["pick"]["reason"] == ""
+
+
+def test_chat_api_needs_both_engines_for_both(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    body = client.post("/chat", json={"engine": "both", "message": "ela"}).json()
+    assert body == {"available": False, "reason": "no_model_server"}
+
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://127.0.0.1:9/v1")
+    body = client.post("/chat", json={"engine": "both", "message": "ela"}).json()
+    assert body == {"available": False, "reason": "no_llm_key"}
 
 
 # --- API ----------------------------------------------------------------------
