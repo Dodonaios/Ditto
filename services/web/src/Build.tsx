@@ -208,7 +208,7 @@ function DataScreen({
           <p className="hint">
             Αυτό είναι το συνθετικό παράδειγμα: τα exports ενός επινοημένου ανθρώπου, μέσα στο repo. Θα
             χτιστεί από την αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για το δικό σου
-            twin, πάτα «Το δικό μου twin» επάνω δεξιά.
+            twin, γύρνα στα «Twins» και πάτα «Νέο twin».
           </p>
         </>
       ) : (
@@ -293,7 +293,7 @@ function DataScreen({
         </button>
         {info.mode === "own" && info.storage === "volume" && sources.length > 0 && (
           <button className="ghost danger" onClick={onForget}>
-            Διαγραφή όλων των δεδομένων μου
+            Διαγραφή αυτού του twin
           </button>
         )}
       </div>
@@ -551,7 +551,7 @@ export function Build({
   // Everything of your own, gone: the exports, the consent list and all that was built from them.
   async function forget() {
     const sure = window.confirm(
-      "Να σβηστούν όλα τα δικά σου δεδομένα από αυτόν τον υπολογιστή; Τα exports, η λίστα συναίνεσης και ό,τι χτίστηκε από αυτά. Δεν αναιρείται.",
+      "Να σβηστεί αυτό το twin από αυτόν τον υπολογιστή; Τα exports, η λίστα συναίνεσης και ό,τι χτίστηκε από αυτά. Δεν αναιρείται.",
     );
     if (!sure) return;
     await fetch("/api/build/own/forget", {
