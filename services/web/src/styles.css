@@ -213,7 +213,19 @@ h3 {
   color: var(--violet-text);
 }
 
-.switch button:disabled {
+/* While the other side's data comes in: the page dims a little, only if it takes a moment. */
+.hero > *,
+.stage {
+  transition: opacity 0.2s ease;
+}
+
+.page.switching .hero > *,
+.page.switching .stage {
+  opacity: 0.55;
+  transition-delay: 0.12s;
+}
+
+.page.switching .switch {
   cursor: progress;
 }
 
