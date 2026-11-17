@@ -234,7 +234,10 @@ def face() -> dict:
     if not mesh.is_file() or not (data_root() / "face" / "portrait.jpg").is_file():
         return {"available": False}
     points = json.loads(mesh.read_text(encoding="utf-8"))
-    return {"available": True, "portrait": "/api/face/portrait.jpg", **points}
+    found = {"available": True, "portrait": "/api/face/portrait.jpg", **points}
+    if (data_root() / "face" / "portrait_mask.png").is_file():
+        found["mask"] = "/api/face/portrait_mask.png"
+    return found
 
 
 @app.get("/face/portrait.jpg", response_model=None)
@@ -244,6 +247,15 @@ def face_portrait() -> FileResponse | Response:
         return Response(status_code=404)
     # The portrait is the person's own; it is served only to the page, never cached elsewhere.
     return FileResponse(portrait, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/face/portrait_mask.png", response_model=None)
+def face_mask() -> FileResponse | Response:
+    """Which pixels of the portrait are the person, so the page can leave out the wall behind."""
+    mask = data_root() / "face" / "portrait_mask.png"
+    if not mask.is_file():
+        return Response(status_code=404)
+    return FileResponse(mask, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/eval")

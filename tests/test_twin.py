@@ -392,6 +392,23 @@ def test_twin_api_follows_the_workspace_chosen_on_the_page(root, tmp_path, monke
     assert (tmp_path / "memory" / "demo").is_dir()  # the index is kept apart from the data
 
 
+def test_face_comes_with_the_mask_that_leaves_out_the_background(root):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    face = root / "face"
+    face.mkdir(exist_ok=True)
+    (face / "face_mesh.json").write_text('{"size": 512, "landmarks": []}', encoding="utf-8")
+    (face / "portrait.jpg").write_bytes(b"jpeg")
+    assert "mask" not in client.get("/face").json()  # an older face step: no mask, still a face
+
+    (face / "portrait_mask.png").write_bytes(b"png")
+    found = client.get("/face").json()
+    assert found["available"] and found["mask"] == "/api/face/portrait_mask.png"
+    served = client.get("/face/portrait_mask.png")
+    assert served.status_code == 200 and served.headers["cache-control"] == "no-store"
+
+
 def test_twin_api_before_there_is_a_persona(root):
     from ditto_twin import app as twin_app
 

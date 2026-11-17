@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
-import { type FaceInfo, type Footprint, type PersonaResponse, type TwinInfo, getJson } from "./api";
+import { type FaceInfo, type Footprint, type PersonaResponse, type TwinInfo, getJson, maskStyle } from "./api";
 import { Build } from "./Build";
 import { DataView } from "./DataView";
+import { DittoLogo } from "./Ditto";
+import { DittoScene } from "./DittoScene";
 import { EvalView } from "./EvalView";
 import { Persona } from "./Persona";
 import { Twin } from "./Twin";
@@ -23,20 +26,11 @@ type Overview = {
   twin: TwinInfo;
   findings: number | null;
   portrait: string | null;
+  mask: string | null;
   evaluated: boolean;
 };
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ok"; overview: Overview };
-
-function Logo() {
-  // The original (sand) and its copy (violet).
-  return (
-    <svg width="38" height="24" viewBox="0 0 38 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="10.5" fill="none" stroke="var(--sand)" strokeWidth="1.6" />
-      <circle cx="26" cy="12" r="10.5" fill="none" stroke="var(--violet)" strokeWidth="1.6" />
-    </svg>
-  );
-}
 
 async function optional<T>(url: string): Promise<T | null> {
   try {
@@ -65,6 +59,7 @@ async function loadOverview(): Promise<Overview> {
     twin,
     findings,
     portrait: face && face.available ? face.portrait : null,
+    mask: face && face.available ? face.mask ?? null : null,
     evaluated: Boolean(evaluation?.available),
   };
 }
@@ -102,14 +97,6 @@ function Stepper({ step, overview, onStep }: { step: Step; overview: Overview; o
   );
 }
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
 function day(iso: string | null): string {
   if (!iso) return "άγνωστη ημερομηνία";
   return new Date(iso).toLocaleDateString("el-GR", { day: "numeric", month: "short", year: "numeric" });
@@ -128,18 +115,28 @@ function Person({ overview }: { overview: Overview }) {
     <section className="hero">
       <div className="echo">
         <div className="card">
-          <div className="person">
+          <div className={`person ${overview.portrait ? "" : "waiting"}`}>
             {overview.portrait ? (
-              <img className="portrait" src={overview.portrait} alt="" />
+              <img
+                className="portrait"
+                src={overview.portrait}
+                alt=""
+                style={maskStyle(overview.mask)}
+              />
             ) : (
-              <div className="portrait">{name === "—" ? "〃" : initials(name)}</div>
+              // No face yet: Ditto, waiting for someone to copy.
+              <DittoScene size={92} />
             )}
             <div>
               <div className="person-name">
-                {name} <span className="mark">〃</span>
+                {name === "—" ? "Ditto" : name} <span className="mark">〃</span>
               </div>
               <div className="person-sub">
-                {twin.available ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}` : "Δεν υπάρχει ακόμα twin"}
+                {twin.available
+                  ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}`
+                  : name === "—"
+                    ? "Περιμένει τα δεδομένα σου για να πάρει τη μορφή σου"
+                    : "Δεν υπάρχει ακόμα twin"}
               </div>
             </div>
           </div>
@@ -179,6 +176,40 @@ function Person({ overview }: { overview: Overview }) {
   );
 }
 
+// How the page moves from one view to the next: towards the step chosen, or a crossfade
+// when it switches to other data. Browsers without view transitions just change.
+type Motion = "forward" | "back" | "swap";
+
+function transition(motion: Motion, update: () => void) {
+  const doc = document as Document & { startViewTransition?: (change: () => void) => unknown };
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  if (!doc.startViewTransition || still) {
+    update();
+    return;
+  }
+  document.documentElement.dataset.motion = motion;
+  doc.startViewTransition(() => flushSync(update));
+}
+
+// The studio behind the page: two slow lights (the person's sand, the copy's violet), rings
+// spreading out like copies of copies, a faint grid and a fine grain.
+function Backdrop() {
+  return (
+    <div className="backdrop" aria-hidden="true">
+      <div className="backdrop-grid" />
+      <div className="backdrop-light violet" />
+      <div className="backdrop-light sand" />
+      <div className="backdrop-light lilac" />
+      <div className="backdrop-rings">
+        {[0, 1, 2, 3].map((ring) => (
+          <span key={ring} style={{ animationDelay: `${-ring * 4.5}s` }} />
+        ))}
+      </div>
+      <div className="backdrop-grain" />
+    </div>
+  );
+}
+
 // The story the page tells, left to right: raw data, what was learned, the twin, how faithful it is.
 export function App() {
   const [step, setStep] = useState<Step>("data");
@@ -194,6 +225,12 @@ export function App() {
   const demo = state.kind === "ok" && state.overview.footprint.data_source === "demo";
   const [switching, setSwitching] = useState(false);
 
+  const go = (next: Step) => {
+    if (next === step) return;
+    const order = STEPS.findIndex((item) => item.key === next) - STEPS.findIndex((item) => item.key === step);
+    transition(order > 0 ? "forward" : "back", () => setStep(next));
+  };
+
   // Switch between the synthetic persona and your own data, without restarting anything.
   // An own twin with no data yet starts at step 0.
   async function choose(which: "demo" | "own") {
@@ -204,26 +241,34 @@ export function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: which }),
       });
+      let next = step;
       if (response.ok) {
         const answer = (await response.json()) as { own_has_data: boolean };
-        if (which === "own" && !answer.own_has_data) setStep("build");
-        else if (which === "demo" && step === "build") setStep("data");
+        if (which === "own" && !answer.own_has_data) next = "build";
+        else if (which === "demo" && step === "build") next = "data";
       }
-      load();
+      const overview = await loadOverview();
+      transition("swap", () => {
+        setState({ kind: "ok", overview });
+        setStep(next);
+      });
+    } catch {
+      setState({ kind: "error" });
     } finally {
       setSwitching(false);
     }
   }
   return (
     <div className="page">
+      <Backdrop />
       <header className="topbar">
         <div className="brand">
-          <Logo />
+          <DittoLogo height={32} />
           <span className="brand-name">Ditto</span>
           <span className="brand-tagline">ο ίδιος, ξανά</span>
         </div>
         {state.kind === "ok" && (
-          <div className="switch" role="group" aria-label="Ποια δεδομένα">
+          <div className="switch" data-active={demo ? "demo" : "own"} role="group" aria-label="Ποια δεδομένα">
             <button className={demo ? "active" : ""} onClick={() => void choose("demo")} disabled={switching}>
               Άρης · παράδειγμα
             </button>
@@ -238,22 +283,24 @@ export function App() {
       {state.kind === "error" && <p className="notice">Το twin API δεν απαντά.</p>}
       {state.kind === "ok" && (
         <>
-          <Stepper step={step} overview={state.overview} onStep={setStep} />
+          <Stepper step={step} overview={state.overview} onStep={go} />
           <Person overview={state.overview} />
-          {step === "build" && (
-            <Build
-              key={state.overview.footprint.data_source}
-              onChanged={load}
-              onFinished={(next) => {
-                load();
-                setStep(next);
-              }}
-            />
-          )}
-          {step === "data" && <DataView footprint={state.overview.footprint} />}
-          {step === "persona" && <Persona />}
-          {step === "twin" && <Twin info={state.overview.twin} portrait={state.overview.portrait} />}
-          {step === "eval" && <EvalView />}
+          <div className="stage" key={`${state.overview.footprint.data_source}-${step}`}>
+            {step === "build" && (
+              <Build
+                key={state.overview.footprint.data_source}
+                onChanged={load}
+                onFinished={(next) => {
+                  load();
+                  go(next);
+                }}
+              />
+            )}
+            {step === "data" && <DataView footprint={state.overview.footprint} />}
+            {step === "persona" && <Persona />}
+            {step === "twin" && <Twin info={state.overview.twin} portrait={state.overview.portrait} mask={state.overview.mask} />}
+            {step === "eval" && <EvalView />}
+          </div>
         </>
       )}
     </div>

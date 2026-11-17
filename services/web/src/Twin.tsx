@@ -9,6 +9,7 @@ import {
   type TwinInfo,
   type Why,
   type WriteResponse,
+  maskStyle,
   postJson,
 } from "./api";
 import { Ditto } from "./Ditto";
@@ -171,7 +172,15 @@ function PieceCard({
 }
 
 // Step 3: talk to the twin. It answers in bursts, as the person writes, and explains itself aside.
-export function Twin({ info, portrait }: { info: TwinInfo; portrait: string | null }) {
+export function Twin({
+  info,
+  portrait,
+  mask,
+}: {
+  info: TwinInfo;
+  portrait: string | null;
+  mask: string | null;
+}) {
   const [interlocutor, setInterlocutor] = useState<string>("");
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
@@ -316,7 +325,7 @@ export function Twin({ info, portrait }: { info: TwinInfo; portrait: string | nu
         <section className="card chat">
           <div className="chat-head">
             {portrait ? (
-              <img className="avatar" src={portrait} alt="" />
+              <img className="avatar" src={portrait} alt="" style={maskStyle(mask)} />
             ) : (
               <div className="avatar">{info.subject.name.slice(0, 1)}</div>
             )}

@@ -1,8 +1,9 @@
-"""The three small models of the face step, all on CPU.
+"""The four small models of the face step, all on CPU.
 
 - YuNet finds faces and five points on each (OpenCV model zoo, MIT).
 - SFace turns a face into an identity embedding (OpenCV model zoo, Apache 2.0).
 - MediaPipe Face Landmarker gives 478 points with depth (Apache 2.0).
+- MediaPipe Selfie Segmenter tells the person from the background (Apache 2.0).
 
 The Dockerfile downloads them into MODELS_DIR at build time, checked by hash.
 """
@@ -16,6 +17,7 @@ MODELS_DIR = Path(os.environ.get("DITTO_FACE_MODELS", "/opt/face-models"))
 DETECTOR = "face_detection_yunet_2023mar.onnx"
 RECOGNIZER = "face_recognition_sface_2021dec.onnx"
 LANDMARKER = "face_landmarker.task"
+SEGMENTER = "selfie_segmenter.tflite"
 
 MIN_SCORE = 0.85  # detector confidence below this is not a face we trust
 MIN_FACE = 64  # pixels: smaller faces are too blurry to recognise or to use
@@ -37,6 +39,8 @@ class FaceModels:
         self._recognizer = cv2.FaceRecognizerSF.create(str(models_dir / RECOGNIZER), "")
         self._landmarker_path = models_dir / LANDMARKER
         self._landmarker = None
+        self._segmenter_path = models_dir / SEGMENTER
+        self._segmenter = None
 
     def read(self, path: Path) -> np.ndarray | None:
         """The photo as BGR pixels, scaled down if large; None if it cannot be read."""
@@ -164,10 +168,53 @@ class FaceModels:
         if ok:
             path.write_bytes(data.tobytes())
 
+    def write_png(self, path: Path, image: np.ndarray) -> None:
+        ok, data = self._cv2.imencode(".png", image)
+        if ok:
+            path.write_bytes(data.tobytes())
+
+    def person_mask(self, image: np.ndarray) -> np.ndarray | None:
+        """How surely each pixel of the portrait is the person, hair and neck included (0..255).
+
+        The page shows the person without the wall behind them. None without the model.
+        """
+        cv2 = self._cv2
+        if not self._segmenter_path.is_file():
+            return None
+        import mediapipe as mp
+        from mediapipe.tasks.python import vision
+        from mediapipe.tasks.python.core.base_options import BaseOptions
+
+        if self._segmenter is None:
+            options = vision.ImageSegmenterOptions(
+                base_options=BaseOptions(model_asset_path=str(self._segmenter_path)),
+                output_confidence_masks=True,
+                output_category_mask=False,
+            )
+            self._segmenter = vision.ImageSegmenter.create_from_options(options)
+        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        masks = self._segmenter.segment(frame).confidence_masks
+        if not masks:
+            return None
+        # One mask: how surely each pixel is the person.
+        height, width = image.shape[:2]
+        person = np.asarray(masks[0].numpy_view(), dtype=np.float32).squeeze()
+        person = cv2.resize(person, (width, height), interpolation=cv2.INTER_LINEAR)
+        # Follow the photo's own edges (hair against the wall), not the model's coarser grid.
+        guide = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255
+        person = cv2.ximgproc.guidedFilter(guide, person, 8, 1e-3)
+        # A firmer edge: below a quarter sure is wall, above three quarters is the person.
+        person = np.clip((person - 0.25) / 0.5, 0.0, 1.0)
+        return np.round(person * 255).astype(np.uint8)
+
     def close(self) -> None:
         if self._landmarker is not None:
             self._landmarker.close()
             self._landmarker = None
+        if self._segmenter is not None:
+            self._segmenter.close()
+            self._segmenter = None
 
     def landmarks(self, image: np.ndarray) -> list[list[float]] | None:
         """478 points (x, y in 0..1 of the image, z relative depth), or None if no face."""

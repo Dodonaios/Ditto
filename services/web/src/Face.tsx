@@ -126,16 +126,34 @@ export function Face({ speaking }: { speaking: boolean }) {
     // it, its edges fading into the dark: the face stands out in 3D, the rest follows.
     const outline = [10, 152, 234, 454].map((i) => base[i * 3 + 2]);
     const fade = document.createElement("canvas");
-    fade.width = fade.height = 128;
+    fade.width = fade.height = 256;
     const paint = fade.getContext("2d")!;
     // Solid over the whole face, fading only towards the corners: a half-faded card behind the
     // face would look darker than the face and leave a line where they meet.
-    const gradient = paint.createRadialGradient(64, 62, 48, 64, 64, 66);
-    gradient.addColorStop(0, "#fff");
-    gradient.addColorStop(1, "#000");
-    paint.fillStyle = gradient;
-    paint.fillRect(0, 0, 128, 128);
+    const drawFade = () => {
+      const gradient = paint.createRadialGradient(128, 124, 96, 128, 128, 132);
+      gradient.addColorStop(0, "#fff");
+      gradient.addColorStop(1, "#000");
+      paint.fillStyle = gradient;
+      paint.fillRect(0, 0, 256, 256);
+    };
+    drawFade();
     const fadeTexture = new THREE.CanvasTexture(fade);
+    // With the face step's mask the card keeps only the person (hair, ears, neck), not the wall
+    // behind them: the mask, times the fade towards the corners.
+    let gone = false;
+    if (face.mask) {
+      const cut = new Image();
+      cut.onload = () => {
+        if (gone) return;
+        paint.drawImage(cut, 0, 0, 256, 256);
+        paint.globalCompositeOperation = "multiply";
+        drawFade();
+        paint.globalCompositeOperation = "source-over";
+        fadeTexture.needsUpdate = true;
+      };
+      cut.src = face.mask;
+    }
     const cardMaterial = new THREE.MeshBasicMaterial({
       map: texture,
       alphaMap: fadeTexture,
@@ -226,6 +244,7 @@ export function Face({ speaking }: { speaking: boolean }) {
     animate();
 
     return () => {
+      gone = true;
       cancelAnimationFrame(frame);
       geometry.dispose();
       material.dispose();

@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r /app/requirements-face.txt \
     && pip install --no-cache-dir --force-reinstall --no-deps \
        "$(grep '^opencv-contrib-python-headless' /app/requirements-face.txt)"
 
-# The three models are downloaded once, here, and checked by hash.
+# The four models are downloaded once, here, and checked by hash.
 COPY services/face/fetch_models.py /app/fetch_models.py
 RUN python /app/fetch_models.py /opt/face-models
 
