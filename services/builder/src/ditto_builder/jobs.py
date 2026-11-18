@@ -60,13 +60,13 @@ def _face(root: Path) -> dict:
     return pipeline.run(root)
 
 
-def _analyze(root: Path) -> dict:
+def _analyze(root: Path, progress: Callable[[int, int], None] | None = None) -> dict:
     from ditto_analyze import analyzer
 
     llm = ditto_llm.from_env()
     if llm is None:
         raise RuntimeError("Δεν υπάρχει κλειδί LLM στο .env.")
-    persona = analyzer.run(root, llm)
+    persona = analyzer.run(root, llm, progress)
     return {
         "model": persona.generated_by,
         "messages": persona.messages_analyzed,
@@ -84,6 +84,8 @@ RUNNERS: dict[str, Callable[[Path], dict]] = {
     "face": _face,
     "analyze": _analyze,
 }
+# Steps whose runner also takes a progress callback: (calls done, calls in all).
+WITH_PROGRESS = ("analyze",)
 
 
 @dataclass
@@ -93,6 +95,7 @@ class Step:
     report: dict = field(default_factory=dict)
     error: str | None = None
     seconds: float | None = None
+    progress: dict | None = None  # {"done": n, "total": m} while a step reports it
 
     def view(self) -> dict:
         return {
@@ -102,6 +105,7 @@ class Step:
             "report": self.report,
             "error": self.error,
             "seconds": self.seconds,
+            "progress": self.progress,
         }
 
 
@@ -138,7 +142,11 @@ class Jobs:
                     step.state = "running"
                 began = time.monotonic()
                 try:
-                    report = RUNNERS[step.name](folder)
+                    runner = RUNNERS[step.name]
+                    if step.name in WITH_PROGRESS:
+                        report = runner(folder, self._progress(step))
+                    else:
+                        report = runner(folder)
                     state, error = "done", None
                 except ImportError:
                     # The face step needs its models; without them the twin simply has no face.
@@ -156,6 +164,15 @@ class Jobs:
         finally:
             with self._lock:
                 self._running = False
+
+    def _progress(self, step: Step) -> Callable[[int, int], None]:
+        """What a step calls to say how far it got; the page reads it from status()."""
+
+        def report(done: int, total: int) -> None:
+            with self._lock:
+                step.progress = {"done": done, "total": total}
+
+        return report
 
 
 def _message(error: Exception) -> str:

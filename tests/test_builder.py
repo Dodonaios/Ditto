@@ -341,6 +341,7 @@ def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
     client.post("/analyze")
     analysis = finished(client)["steps"][0]
     assert analysis["state"] == "done" and analysis["report"]["model"] == "fake:test"
+    assert analysis["progress"] == {"done": 1, "total": 1}  # the page's progress bar
     snapshot = json.loads((work / "analysis" / "mind_snapshot.json").read_text(encoding="utf-8"))
     assert snapshot["knowledge"]
 

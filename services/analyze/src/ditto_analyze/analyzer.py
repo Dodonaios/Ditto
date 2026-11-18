@@ -7,7 +7,7 @@ with them: what the data does not show stays unknown.
 """
 
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ditto_llm import LLM
@@ -136,20 +136,34 @@ class Corpus:
         return list(dict.fromkeys(ids))
 
 
-def analyze(corpus: Corpus, llm: LLM) -> PersonaModel:
-    parts = [
-        llm.structured(
-            SYSTEM,
-            f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}",
-            PersonaSections,
+# Told how many calls to the LLM are done, out of how many: (done, total).
+Progress = Callable[[int, int], None]
+
+
+def analyze(corpus: Corpus, llm: LLM, progress: Progress | None = None) -> PersonaModel:
+    batches = list(corpus.batches())
+    # One call per batch, and one more to merge them when there are several.
+    total = len(batches) + (1 if len(batches) > 1 else 0)
+    if progress:
+        progress(0, total)
+    parts = []
+    for batch in batches:
+        parts.append(
+            llm.structured(
+                SYSTEM,
+                f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}",
+                PersonaSections,
+            )
         )
-        for batch in corpus.batches()
-    ]
+        if progress:
+            progress(len(parts), total)
     if len(parts) == 1:
         sections = parts[0]
     else:
         merged = "\n\n".join(part.model_dump_json() for part in parts)
         sections = llm.structured(MERGE_SYSTEM, merged, PersonaSections)
+        if progress:
+            progress(total, total)
 
     kept: dict[str, list] = {}
     for name in PersonaSections.model_fields:
@@ -223,14 +237,14 @@ def estimate(root: Path) -> dict:
     }
 
 
-def run(root: Path, llm: LLM) -> PersonaModel:
+def run(root: Path, llm: LLM, progress: Progress | None = None) -> PersonaModel:
     """Analyze root/normalized (train part only) and write root/analysis."""
     split = load_split(root / "split")
     if split is None:
         raise FileNotFoundError("No split: run the split step first.")
     conversations = read_conversations(root / "normalized")
     corpus = Corpus(conversations, list(read_messages(root / "normalized")), split)
-    persona = analyze(corpus, llm)
+    persona = analyze(corpus, llm, progress)
     save_persona(root / "analysis", persona)
     (root / "analysis" / REPORT_FILE).write_text(
         render_report(persona), encoding="utf-8", newline="\n"
