@@ -1878,6 +1878,12 @@ html[data-motion="swap"]::view-transition-new(stage) {
   vertical-align: middle;
 }
 
+.compare-writer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* The psychometric profile (Persona.tsx): a level as three dots. */
 .trait-level {
   display: flex;
