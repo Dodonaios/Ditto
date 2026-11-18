@@ -127,7 +127,8 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 
 1. Exports become conversations and messages in a common schema. Each person has the same id across all sources.
 2. The last 10% of every dialog is set aside, once. No later step sees it, except the evaluation.
-3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts.
+3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts. In the style it also records the person's "moves": what they do again and again in a reply, such as "closes with a short instruction".
+   The style is also measured in numbers, without an LLM, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals. The numbers are given to the twin along with the Persona Model. A description says "short"; the numbers say how short.
 4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
 5. The dialogs also become training data for the LoRA, with the message bursts preserved.
 
