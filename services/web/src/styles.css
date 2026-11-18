@@ -1804,6 +1804,37 @@ html[data-motion="swap"]::view-transition-new(stage) {
   vertical-align: middle;
 }
 
+/* The replay test, run from the Fidelity page (RunPanel in EvalView.tsx). */
+.run-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.run-panel h3,
+.run-panel .hint,
+.run-panel .notice {
+  margin: 0;
+}
+
+.run-options,
+.run-actions,
+.run-again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.run-again {
+  margin-bottom: 16px;
+}
+
+.run-panel .mini-bar i {
+  transition: width 0.4s ease;
+}
+
 .profile-progress {
   display: flex;
   flex-direction: column;
