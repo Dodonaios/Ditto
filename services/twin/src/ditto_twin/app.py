@@ -317,7 +317,7 @@ def _card(profile: str, root: Path, kind: str) -> dict:
         "fidelity": _fidelity(evaluated),
         "deletable": kind == workspace.OWN
         and workspace.deletable(profile)
-        and (workspace.made_by_page(profile) or built),
+        and (workspace.made_by_page(profile) or built or (raw.is_dir() and any(raw.iterdir()))),
         "progress": {
             "data": kind == workspace.DEMO or (raw.is_dir() and any(raw.iterdir())),
             "consent": kind == workspace.DEMO or (root / "consent" / "people.json").is_file(),
@@ -364,9 +364,17 @@ def analytics_view() -> dict:
                 "persona": analytics.persona_counts(root),
                 "style": fingerprint["overall"] if fingerprint else None,
                 "fidelity": card["fidelity"],
+                "test": analytics.test_summary(_eval_report(root, kind, profile)),
             }
         )
     return {"twins": twins, "highlights": analytics.highlights(twins)}
+
+
+@app.get("/spend")
+def spend() -> dict:
+    """What the LLM really cost so far, from the tokens each provider reported. Recorded
+    since this count was added; what was spent before it is not in it."""
+    return ditto_llm.ledger.summary()
 
 
 @app.get("/profiles")
@@ -496,8 +504,13 @@ def forget_profile(profile: str) -> dict:
     corrections and its replay tests. The page asks for this right after the builder."""
     if not workspace.is_profile_id(profile):
         return {"forgotten": False}
-    # Only once the builder has deleted the twin. The first one is emptied, not deleted.
-    if workspace.own_root(profile).is_dir() and profile != workspace.subject():
+    # Only once the builder has deleted the twin; the first one is emptied, not deleted, so
+    # for it the folder must be there and empty.
+    folder = workspace.own_root(profile)
+    if profile == workspace.subject():
+        if folder.is_dir() and any(folder.iterdir()):
+            return {"forgotten": False}
+    elif folder.is_dir():
         return {"forgotten": False}
     for folder in (
         Path(os.environ.get("DITTO_MEMORY", "/memory")) / profile,

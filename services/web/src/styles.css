@@ -2154,20 +2154,63 @@ html:not([data-ready]) .page > .hero {
   color: var(--text-soft);
 }
 
-/* The rail's foot, like a footer: the pages about all the twins. */
-.rail-foot {
-  margin-top: auto;
+/* Analytics: the twin, and what it is compared with. */
+.analytics-controls {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 14px;
+}
+
+.analytics-controls .twin-pick {
+  margin-bottom: 0;
+}
+
+.analytics-compare {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-@media (max-width: 700px) {
-  .rail-foot {
-    margin: 0 0 0 auto;
-    flex-direction: row;
-  }
+.chip-toggle {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-soft);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip-toggle.on {
+  background: var(--violet-soft);
+  border-color: var(--violet);
+  color: var(--violet-text);
+}
+
+.chip-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.analytics-sub {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* Choosing one twin, on the pages that show one at a time (Files, Analytics). */
+.twin-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.spend {
+  margin-top: 18px;
 }
 
 /* A Big Five level: three thin segments in one hue, and the word. */

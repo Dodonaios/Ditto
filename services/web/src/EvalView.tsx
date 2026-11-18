@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { clearCache, getCached, getJson, postJson } from "./api";
 import { Guess } from "./Guess";
 import { Loading } from "./Loading";
+import { Spend } from "./Spend";
 
 type Measures = Record<string, number>;
 type Row = {
@@ -42,7 +43,7 @@ const MEASURE_LABELS: Record<string, string> = {
   bursts: "Πλήθος μηνυμάτων",
   length: "Μήκος",
   surface: "Κεφαλαία και στίξη",
-  words: "Ίδιες λέξεις",
+  words: "Παρόμοιες λέξεις",
 };
 
 const percent = (value: number | undefined) => (value === undefined ? "—" : `${Math.round(value * 100)}%`);
@@ -252,6 +253,7 @@ function RunPanel({ hasReport, onFinished }: { hasReport: boolean; onFinished: (
             </p>
           )}
           {!estimate.llm && <p className="notice">Χρειάζεται κλειδί LLM στο .env (LLM_API_KEY).</p>}
+          <Spend refresh={status?.finished ? 1 : 0} />
           <div className="run-actions">
             <button className="send" disabled={!estimate.can_run} onClick={() => void start()}>
               Τρέξε το τεστ{estimate.usd !== null && ` (${dollars(estimate.usd)})`}
