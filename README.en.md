@@ -130,6 +130,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts. In the style it also records the person's "moves": what they do again and again in a reply, such as "closes with a short instruction".
    The style is also measured in numbers, without an LLM, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals. The numbers are given to the twin along with the Persona Model. A description says "short"; the numbers say how short.
 4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
+   The person's replies in chats are also kept, each with the message it answers. On every turn the twin sees a few of them, to messages like the one it was sent, from the same person first. It takes their tone and moves from them, not their facts.
 5. The dialogs also become training data for the LoRA, with the message bursts preserved.
 
 **How we measure fidelity**
@@ -137,7 +138,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 For every reply of the person that was set aside, each engine is given the conversation up to that point and answers. We compare with what the person really wrote:
 
 - **Surface measures, without an LLM:** same script (Greek or greeklish), number of messages, length, capitals and punctuation, shared words.
-- **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style.
+- **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style. It judges every case twice, with the order swapped, so position does not count. A win counts only when the two readings do not disagree.
 - **A baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned from the footprint.
 
 **Results for Aris.** 16 replies kept aside, with the LLM engine. The judge was `gpt-6-luna`.
