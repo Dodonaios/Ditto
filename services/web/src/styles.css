@@ -1589,17 +1589,39 @@ details.advanced summary {
   view-transition-name: stage;
 }
 
+/* One rhythm for every move: the old view leaves quickly, the new one settles in. */
 ::view-transition-group(step-current) {
-  animation-duration: 0.45s;
-  animation-timing-function: cubic-bezier(0.3, 1.2, 0.5, 1);
+  animation-duration: 0.36s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-group(stage) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 ::view-transition-old(stage) {
-  animation: stage-out 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+  animation: stage-out 0.18s cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 ::view-transition-new(stage) {
-  animation: stage-in 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) 0.04s both;
+  animation: stage-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) 0.03s both;
+}
+
+/* The twin's face travels from its card to its page and back. */
+.twin-face {
+  view-transition-name: twin-face;
+}
+
+::view-transition-group(twin-face) {
+  animation-duration: 0.42s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(twin-face),
+::view-transition-new(twin-face) {
+  height: 100%;
+  object-fit: cover;
 }
 
 html[data-motion="back"]::view-transition-old(stage) {
@@ -1620,34 +1642,34 @@ html[data-motion="swap"]::view-transition-new(stage) {
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.3s;
+  animation-duration: 0.24s;
 }
 
 @keyframes stage-out {
   to {
     opacity: 0;
-    transform: translateX(-36px);
+    transform: translateX(-24px);
   }
 }
 
 @keyframes stage-in {
   from {
     opacity: 0;
-    transform: translateX(42px);
+    transform: translateX(28px);
   }
 }
 
 @keyframes stage-out-back {
   to {
     opacity: 0;
-    transform: translateX(36px);
+    transform: translateX(24px);
   }
 }
 
 @keyframes stage-in-back {
   from {
     opacity: 0;
-    transform: translateX(-42px);
+    transform: translateX(-28px);
   }
 }
 
@@ -1672,18 +1694,19 @@ html[data-motion="swap"]::view-transition-new(stage) {
   }
 }
 
-/* The page's first appearance: header, steps and card, one after another. */
-.page > .topbar,
-.page > .stepper,
-.page > .hero {
+/* The page's first appearance only: header, steps and card, one after another. After
+   that, view transitions move the page, and nothing moves twice. */
+html:not([data-ready]) .page > .topbar,
+html:not([data-ready]) .page > .stepper,
+html:not([data-ready]) .page > .hero {
   animation: stage-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
-.page > .stepper {
+html:not([data-ready]) .page > .stepper {
   animation-delay: 0.06s;
 }
 
-.page > .hero {
+html:not([data-ready]) .page > .hero {
   animation-delay: 0.12s;
 }
 
@@ -2047,6 +2070,88 @@ html[data-motion="swap"]::view-transition-new(stage) {
   font-family: var(--serif);
   font-size: 18px;
   margin: 8px 0;
+}
+
+/* The ✕ on a twin's card: seen when the pointer is over the card, asks once inside it. */
+.profile-card {
+  position: relative;
+}
+
+.card-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-soft);
+  color: var(--text-faint);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.profile-card:hover .card-x,
+.card-x:focus-visible {
+  opacity: 1;
+}
+
+.card-x:hover {
+  color: var(--danger);
+  background: rgba(240, 149, 149, 0.14);
+}
+
+@media (hover: none) {
+  .card-x {
+    opacity: 1;
+  }
+}
+
+.card-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(22, 21, 30, 0.96);
+  font-size: 13px;
+}
+
+.card-ask p {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.send.danger {
+  background: var(--danger);
+}
+
+/* What a twin's card says about it: its personality and its fidelity, in words. */
+.profile-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.profile-facts dt {
+  color: var(--text-faint);
+}
+
+.profile-facts dd {
+  margin: 0;
+  color: var(--text-soft);
 }
 
 /* The rail says in words where each button goes. */

@@ -54,6 +54,22 @@ def own_root(profile: str | None = None) -> Path:
     return own_base() / (profile or subject())
 
 
+def own_is_folder() -> bool:
+    """True when the person's data lives in their own DATA_DIR folder, not in the Docker volume."""
+    return bool(os.environ.get("DITTO_OWN_IS_FOLDER"))
+
+
+def made_by_page(profile: str) -> bool:
+    """A twin made with "Νέο twin": a folder the page made, with a name the person gave it."""
+    return profile != subject() and (own_root(profile) / PROFILE_FILE).is_file()
+
+
+def deletable(profile: str) -> bool:
+    """Whether the page may delete a twin: any of the person's own in the Docker volume; in a
+    DATA_DIR folder only the twins the page made, never the first one, which is theirs."""
+    return is_profile_id(profile) and (made_by_page(profile) or not own_is_folder())
+
+
 def profiles() -> list[str]:
     """The person's own twins, by id: the folders under their data that are profiles."""
     base = own_base()

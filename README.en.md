@@ -40,7 +40,7 @@ Aris, the synthetic persona, comes ready and needs no key: Persona Model, psycho
 
 ## What you will see
 
-The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has and how the person writes, or how far it is from ready. The sidebar leads to the twins, to the **comparison**, and to the fidelity of the twin that is open.
+The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**.
 
 A twin opens on the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
@@ -164,7 +164,7 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 - Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
 - A person always starts the pipeline on real data, from the command line or from step 0 of the page.
-- Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page ("Διαγραφή" on its card), and all of them with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
+- Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page (the "✕" on its card), with its memory, corrections and tests, and all of them with `docker volume rm ditto_own-data`. Inside a `DATA_DIR` folder the page deletes only the twins it made itself (the `twin-…` folders). Your first twin, your own folder, it never deletes.
 - The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip the photos and the text of conversations (DMs) are written, as a WhatsApp export is. A conversation reaches the twin only if everyone who writes in it has consented. Message requests, photos and videos sent in messages, and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
 - Corrections ("I wouldn't say it like that") are kept in the twin API's `memory` volume, one set per twin, never in the data or the repository. They can be deleted one by one from the page, and they are not used for training.

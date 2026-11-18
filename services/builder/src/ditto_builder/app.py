@@ -274,8 +274,8 @@ def _forget(profile: str, request: ForgetRequest) -> dict:
         raise HTTPException(400, "Χρειάζεται επιβεβαίωση.")
     if not active_workspace.is_profile_id(profile):
         raise HTTPException(400, "Αυτό το twin δεν σβήνεται από εδώ.")
-    if workspace.own_is_folder():
-        raise HTTPException(403, "Τα δεδομένα σου είναι στον φάκελο DATA_DIR: σβήσ' τα από εκεί.")
+    if not active_workspace.deletable(profile):
+        raise HTTPException(403, "Το πρώτο σου twin είναι ο φάκελός σου: σβήσ' το από εκεί.")
     if jobs.status()["running"]:
         raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
     shown = active_workspace.active()
@@ -287,7 +287,7 @@ def _forget(profile: str, request: ForgetRequest) -> dict:
 
 @app.post("/profiles/{profile}/forget")
 def forget_profile(profile: str, request: ForgetRequest) -> dict:
-    """Delete one of your twins. Only in the Docker volume: a DATA_DIR folder is yours to manage."""
+    """Delete one of your twins. In a DATA_DIR folder only one the page made."""
     return _forget(profile, request)
 
 

@@ -439,12 +439,19 @@ def test_twins_of_your_own_are_profiles_side_by_side(client, tmp_path):
     assert gone["active"] == "demo"  # the twin shown was deleted: back to the demo
 
 
-def test_a_data_dir_folder_is_never_deleted_from_the_page(client, monkeypatch):
+def test_in_a_data_dir_folder_only_twins_the_page_made_are_deleted(client, tmp_path, monkeypatch):
     monkeypatch.setenv("DITTO_OWN_IS_FOLDER", "yes")
 
     assert client.get("/workspace").json()["active"] == "subject_01"  # DATA_DIR set: starts there
+    # The first twin is the person's own folder: never deleted from the page.
     assert client.post("/own/forget", json={"confirm": True}).status_code == 403
     assert client.post("/profiles/subject_01/forget", json={"confirm": True}).status_code == 403
+
+    # A twin made with "Νέο twin" is a folder the page made: it can be deleted.
+    made = client.post("/profiles", json={"label": "Δοκιμή"}).json()["active"]
+    assert (tmp_path / "own" / made).is_dir()
+    assert client.post(f"/profiles/{made}/forget", json={"confirm": True}).status_code == 200
+    assert not (tmp_path / "own" / made).exists()
 
 
 def test_estimate_counts_what_the_analysis_would_send(tmp_path):

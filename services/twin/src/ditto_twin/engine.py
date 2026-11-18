@@ -367,6 +367,11 @@ class StateCache:
                 self._embedder_loaded = True
             return self._embedder
 
+    def forget(self, root: Path) -> None:
+        """Drop what is loaded for a root, when its twin is deleted."""
+        with self._locks_lock:
+            self._loaded.pop(str(root), None)
+
     def get(self, root: Path, memory_dir: Path | None = None) -> TwinState | None:
         files = [root / "analysis" / SNAPSHOT_FILE, root / "normalized" / MESSAGES_FILE]
         stamp = tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)

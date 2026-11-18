@@ -225,7 +225,6 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
   const [selected, setSelected] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
   const [kind, setKind] = useState<Kind>("email");
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
@@ -281,12 +280,9 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
         ...list,
         { task, kind: pieceKind, to, subject: response.subject, body: response.body, answer },
       ]);
-      setSpeaking(true);
-      await sleep(1200);
     } catch {
       setProblem(REASONS.llm_error);
     } finally {
-      setSpeaking(false);
       setBusy(false);
     }
   }
@@ -319,8 +315,6 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
       setWhys((list) => [...list, response.why]);
       setSelected(answer);
       // The messages of a burst arrive one after the other, as when a person types them.
-      // The face speaks for as long as they keep coming.
-      setSpeaking(true);
       for (const text of response.messages) {
         await sleep(Math.min(1400, 350 + text.length * 22));
         setBubbles((list) => [...list, { role: "twin", text, answer }]);
@@ -328,7 +322,6 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
     } catch {
       setProblem(REASONS.llm_error);
     } finally {
-      setSpeaking(false);
       setBusy(false);
     }
   }
@@ -436,9 +429,9 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
         <section className="card chat">
           <div className="chat-head">
             {portrait ? (
-              <img className="avatar" src={portrait} alt="" style={maskStyle(mask)} />
+              <img className="avatar twin-face" src={portrait} alt="" style={maskStyle(mask)} />
             ) : (
-              <div className="avatar">{info.subject.name.slice(0, 1)}</div>
+              <div className="avatar twin-face">{info.subject.name.slice(0, 1)}</div>
             )}
             <div className="chat-who">
               <div className="chat-name">{info.subject.name}</div>
@@ -653,7 +646,7 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
         </section>
 
         <div className="side">
-          <Face speaking={speaking} />
+          <Face />
           <WhyPanel
             why={selected === null ? undefined : whys[selected]}
             title={writing ? "Γιατί το έγραψε έτσι" : "Γιατί απάντησε έτσι"}

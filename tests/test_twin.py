@@ -1,5 +1,6 @@
 """Day 17: the twin's memory and its basic engine, with a fake LLM and a fake embedder."""
 
+import json
 import re
 import shutil
 from pathlib import Path
@@ -675,3 +676,62 @@ def test_corrections_of_the_same_person_come_first(tmp_path):
     # Nothing close: the latest one of the same person, still.
     assert store.select("kati entelws allo", "myrto")[0].lines[-1].text == "nai"
     assert store.select("kati entelws allo", None) == []  # no stranger was ever corrected
+
+
+def test_deleting_a_twin_drops_its_memory_corrections_and_tests(tmp_path, monkeypatch):
+    from ditto_schema import workspace
+    from ditto_twin import app as twin_app
+
+    monkeypatch.delenv("DITTO_DATA_ROOT", raising=False)
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_MEMORY", str(tmp_path / "memory"))
+    monkeypatch.setenv("DITTO_REPORTS", str(tmp_path / "reports"))
+    for folder in ("memory/twin-abc123", "reports/twin-abc123", "own/twin-abc123"):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "memory/twin-abc123/corrections.jsonl").write_text("{}\n", encoding="utf-8")
+    client = TestClient(twin_app.app)
+
+    # While the twin's data is still there (the builder has not deleted it), nothing goes.
+    assert client.post("/profiles/twin-abc123/forget").json() == {"forgotten": False}
+    assert (tmp_path / "memory/twin-abc123").is_dir()
+
+    (tmp_path / "own/twin-abc123").rmdir()
+    assert client.post("/profiles/twin-abc123/forget").json() == {"forgotten": True}
+    assert not (tmp_path / "memory/twin-abc123").exists()
+    assert not (tmp_path / "reports/twin-abc123").exists()
+    assert client.post("/profiles/..%2Fetc/forget").status_code in (200, 404)
+    assert workspace.is_profile_id("twin-abc123")
+
+
+def test_a_card_says_personality_and_fidelity_in_words(root, tmp_path):
+    from ditto_twin import app as twin_app
+
+    (root / "eval").mkdir(exist_ok=True)
+    report = {"judge": {"pairs": {"twin vs baseline": {"twin": 9, "baseline": 4, "tie": 3}}}}
+    (root / "eval" / "replay_report.json").write_text(json.dumps(report), encoding="utf-8")
+    profile = {
+        "subject": "aris",
+        "generated_by": "fake:test",
+        "traits": [
+            {"trait": t, "level": lv, "certainty": c, "statement": "x", "evidence": ["m1"]}
+            for t, lv, c in (
+                ("openness", "medium", "high"),
+                ("conscientiousness", "high", "high"),
+                ("extraversion", "low", "medium"),
+                ("agreeableness", "high", "low"),
+                ("neuroticism", "unknown", "low"),
+            )
+        ],
+        "situations": [],
+    }
+    (root / "analysis" / "psychometrics.json").write_text(json.dumps(profile), encoding="utf-8")
+
+    card = twin_app._card("demo", root, "demo")
+
+    # The two traits that stand out most, surest first; a medium one is not "standing out".
+    assert card["traits"] == [
+        {"trait": "conscientiousness", "level": "high"},
+        {"trait": "extraversion", "level": "low"},
+    ]
+    assert card["fidelity"] == {"engine": "twin", "wins": 9, "losses": 4, "ties": 3}
+    assert card["deletable"] is False  # the synthetic persona is never deleted
