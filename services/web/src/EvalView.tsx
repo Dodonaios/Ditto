@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { clearCache, getCached, getJson, postJson } from "./api";
+import { Guess } from "./Guess";
 import { Loading } from "./Loading";
 
 type Measures = Record<string, number>;
@@ -310,6 +311,12 @@ export function EvalView() {
         που ξέρει μόνο το όνομα: η διαφορά του από το twin είναι ό,τι έμαθε από το footprint.
       </p>
       <RunPanel hasReport onFinished={reload} />
+
+      <Guess
+        rows={report.rows}
+        subject={report.subject}
+        engine={engines.includes("both") ? "both" : engines.includes("twin") ? "twin" : engines[0]}
+      />
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Πόσο μοιάζει η απάντηση με την πραγματική</h3>

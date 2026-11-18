@@ -1960,6 +1960,95 @@ html[data-motion="swap"]::view-transition-new(stage) {
   align-self: center;
 }
 
+/* "Ποιο είναι το αληθινό;" on the Fidelity page (Guess.tsx). */
+.guess {
+  margin-bottom: 16px;
+}
+
+.guess-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.guess-context {
+  margin-top: 8px;
+}
+
+.guess-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .guess-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.guess-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.guess-option:hover:not(:disabled) {
+  border-color: var(--violet);
+}
+
+.guess-option:disabled {
+  cursor: default;
+}
+
+.guess-option.real {
+  border-color: var(--sand);
+}
+
+.guess-option.twin {
+  border-color: var(--violet);
+  opacity: 0.85;
+}
+
+.guess-option.picked {
+  box-shadow: 0 0 0 2px var(--violet-soft);
+}
+
+.guess-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.guess-right {
+  color: var(--sand);
+}
+
+.guess-wrong {
+  color: var(--violet-text);
+}
+
+.guess-score {
+  font-family: var(--serif);
+  font-size: 18px;
+  margin: 8px 0;
+}
+
 /* The rail says in words where each button goes. */
 .rail-label {
   font-size: 10.5px;
