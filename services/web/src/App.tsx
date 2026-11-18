@@ -245,6 +245,9 @@ function transition(motion: Motion, update: () => void) {
   const doc = document as Document & {
     startViewTransition?: (change: () => void) => {
       skipTransition?: () => void;
+      ready?: Promise<void>;
+      finished?: Promise<void>;
+      updateCallbackDone?: Promise<void>;
     };
   };
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -262,6 +265,11 @@ function transition(motion: Motion, update: () => void) {
     flushSync(update);
   };
   const started = doc.startViewTransition(change);
+  // A transition that is skipped (the page was hidden, or it took too long) rejects these:
+  // expected, and nothing to report.
+  for (const promise of [started.ready, started.finished, started.updateCallbackDone]) {
+    promise?.catch(() => undefined);
+  }
   window.setTimeout(() => {
     if (done) return;
     started.skipTransition?.();
