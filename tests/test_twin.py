@@ -577,3 +577,20 @@ def test_the_past_replies_can_be_switched_off(root, monkeypatch):
 
     monkeypatch.setenv("TWIN_EXAMPLES", "off")
     assert engine.reply_examples(state, request) == []
+
+
+def test_each_twin_has_its_own_picture_address(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    face = root / "face"
+    face.mkdir(exist_ok=True)
+    (face / "portrait.jpg").write_bytes(b"made-up jpeg")
+    (face / "portrait_mask.png").write_bytes(b"made-up png")
+    (face / "face_mesh.json").write_text('{"size": 1, "landmarks": []}', encoding="utf-8")
+    monkeypatch.setattr(twin_app, "_profile", lambda: "twin-abc123")
+
+    found = TestClient(twin_app.app).get("/face").json()
+
+    # Otherwise the browser keeps the last twin's picture after a switch.
+    assert found["portrait"] == "/api/face/portrait.jpg?profile=twin-abc123"
+    assert found["mask"] == "/api/face/portrait_mask.png?profile=twin-abc123"
