@@ -508,6 +508,30 @@ def test_compare_puts_the_twin_beside_the_baseline(root, monkeypatch):
     )
 
 
+def test_compare_knows_who_is_writing_and_never_a_twin_against_itself(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    fake = FakeLLM()
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: fake)
+    client = TestClient(twin_app.app)
+
+    sent = {"message": "pame vrahos?", "mode": "chat", "left": "demo", "right": "baseline"}
+    assert client.post("/compare", json=sent | {"interlocutor": "myrto"}).json()["available"]
+    twin_prompt = fake.calls[-2][1]
+    assert "You are talking with: Μυρτώ Σαρρή (id: myrto)" in twin_prompt
+
+    # Someone the twin does not know is a stranger, not a name passed through.
+    client.post("/compare", json=sent | {"interlocutor": "nobody-here"})
+    assert "someone you do not know" in fake.calls[-2][1]
+
+    same = client.post("/compare", json=sent | {"right": "demo"}).json()
+    assert same == {"available": False, "reason": "same_twin"}
+
+    # Either side's people, for the page to offer who is writing.
+    people = client.get("/twin?profile=demo").json()["interlocutors"]
+    assert any(person["id"] == "myrto" for person in people)
+
+
 def test_face_comes_with_the_mask_that_leaves_out_the_background(root):
     from ditto_twin import app as twin_app
 

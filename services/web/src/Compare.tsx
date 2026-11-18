@@ -1,12 +1,21 @@
 // Side by side: the same message to a twin and the baseline (the same LLM, told only the
 // name), or to two twins. What the footprint adds shows at a glance. Two LLM calls.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { type CompareResponse, type ProfileCard, postJson, profileName } from "./api";
+import {
+  CHAT_SOURCES,
+  type CompareResponse,
+  type ProfileCard,
+  type TwinInfo,
+  getJson,
+  postJson,
+  profileName,
+} from "./api";
 
 const REASONS: Record<string, string> = {
   no_llm_key: "Η σύγκριση χρειάζεται κλειδί LLM στο .env.",
   no_persona: "Αυτό το twin δεν έχει ακόμα Persona Model.",
+  same_twin: "Διάλεξε δύο διαφορετικά twins, ή ένα twin και το baseline.",
   llm_error: "Το LLM δεν απάντησε. Δοκίμασε ξανά.",
   empty_message: "Γράψε πρώτα κάτι.",
 };
@@ -15,10 +24,41 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
   const ready = cards.filter((card) => card.progress.persona);
   const [left, setLeft] = useState(ready[0]?.id ?? "");
   const [right, setRight] = useState("baseline");
+  // Who writes the message: someone the twin knows (against the baseline), or "" for a stranger.
+  const [interlocutor, setInterlocutor] = useState("");
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [mode, setMode] = useState<"decision" | "chat">("decision");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CompareResponse | null>(null);
+
+  const againstBaseline = right === "baseline";
+
+  // The people the first twin talks with in chats, to choose who is writing.
+  useEffect(() => {
+    if (!left) return;
+    let current = true;
+    getJson<TwinInfo>(`/api/twin?profile=${encodeURIComponent(left)}`)
+      .then((info) => {
+        if (!current) return;
+        const found = info.available
+          ? info.interlocutors.filter((person) => person.sources.some((source) => CHAT_SOURCES.includes(source)))
+          : [];
+        setPeople(found);
+        setInterlocutor(found[0]?.id ?? "");
+      })
+      .catch(() => current && setPeople([]));
+    return () => {
+      current = false;
+    };
+  }, [left]);
+
+  function chooseLeft(next: string) {
+    setLeft(next);
+    // A twin is never compared with itself: the other side goes back to the baseline.
+    if (next === right) setRight("baseline");
+    setResult(null);
+  }
 
   const nameOf = (id: string) => {
     const card = cards.find((item) => item.id === id);
@@ -35,7 +75,8 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
           message,
           mode,
           left,
-          right,
+          right: right === left ? "baseline" : right,
+          interlocutor: againstBaseline && interlocutor ? interlocutor : null,
         }),
       );
     } catch {
@@ -53,6 +94,7 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
       </section>
     );
   }
+  const writer = people.find((person) => person.id === interlocutor)?.name;
   return (
     <section>
       <h2>Σύγκριση</h2>
@@ -62,7 +104,7 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
       </p>
       <div className="card compare-form">
         <label>
-          <select value={left} onChange={(event) => setLeft(event.target.value)} aria-label="Πρώτο twin">
+          <select value={left} onChange={(event) => chooseLeft(event.target.value)} aria-label="Πρώτο twin">
             {ready.map((card) => (
               <option key={card.id} value={card.id}>
                 {profileName(card)}
@@ -74,7 +116,14 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
           απέναντι σε
         </span>
         <label>
-          <select value={right} onChange={(event) => setRight(event.target.value)} aria-label="Με τι συγκρίνεται">
+          <select
+            value={right}
+            onChange={(event) => {
+              setRight(event.target.value);
+              setResult(null);
+            }}
+            aria-label="Με τι συγκρίνεται"
+          >
             <option value="baseline">Baseline (μόνο το όνομα)</option>
             {ready
               .filter((card) => card.id !== left)
@@ -93,6 +142,29 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
             Chat
           </button>
         </div>
+        {againstBaseline ? (
+          <label className="compare-writer">
+            <span className="hint" style={{ margin: 0 }}>
+              γράφει
+            </span>
+            <select
+              value={interlocutor}
+              onChange={(event) => setInterlocutor(event.target.value)}
+              aria-label="Ποιος γράφει το μήνυμα"
+            >
+              {people.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.name}
+                </option>
+              ))}
+              <option value="">κάποιος άγνωστος</option>
+            </select>
+          </label>
+        ) : (
+          <span className="hint" style={{ margin: 0 }}>
+            Δύο twins δεν έχουν κοινούς ανθρώπους: και τα δύο απαντούν σε κάποιον άγνωστο.
+          </span>
+        )}
         <form
           className="composer"
           onSubmit={(event) => {
@@ -114,23 +186,34 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
 
       {result && !result.available && <p className="notice">{REASONS[result.reason] ?? "Κάτι πήγε στραβά."}</p>}
       {result && result.available && (
-        <div className="compare-grid">
-          {result.answers.map((side) => {
-            const base = side.who === "baseline";
-            return (
-              <div key={side.who} className={`card compare-side ${base ? "base" : "twin"}`}>
-                <div className="why-label">
-                  {base ? `Baseline · ξέρει μόνο το «${side.name}»` : `${nameOf(side.who)} · twin`}
+        <>
+          {againstBaseline && (
+            <p className="hint">
+              {writer
+                ? `Γράφει ο/η ${writer}: το twin ξέρει ποιος είναι, το baseline όχι.`
+                : "Γράφει κάποιος άγνωστος."}
+            </p>
+          )}
+          <div className="compare-grid">
+            {result.answers.map((side, index) => {
+              const base = side.who === "baseline";
+              return (
+                <div key={`${index}-${side.who}`} className={`card compare-side ${base ? "base" : "twin"}`}>
+                  <div className="why-label">
+                    {base
+                      ? `Baseline · το ίδιο LLM, ξέρει μόνο το όνομα «${side.name}»`
+                      : `${nameOf(side.who)} · twin (Persona Model, μνήμη, ύφος)`}
+                  </div>
+                  {side.messages.map((text, line) => (
+                    <p key={line} className="compare-line">
+                      {text}
+                    </p>
+                  ))}
                 </div>
-                {side.messages.map((text, index) => (
-                  <p key={index} className="compare-line">
-                    {text}
-                  </p>
-                ))}
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </section>
   );

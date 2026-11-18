@@ -316,10 +316,21 @@ def _llm() -> ditto_llm.LLM | None:
         return None
 
 
+def _state_of(profile: str):
+    """The state of the twin named, whichever is shown on the page."""
+    root = profile_root(profile)
+    if root is None:
+        return None
+    if os.environ.get("DITTO_DATA_ROOT"):
+        return twin_state()
+    return _states.get(root, memory_dir(workspace.resolve(profile)))
+
+
 @app.get("/twin")
-def twin() -> dict:
-    """Who the twin is, who can talk to it, and whether it can answer right now."""
-    state = twin_state()
+def twin(profile: str | None = None) -> dict:
+    """Who the twin is, who can talk to it, and whether it can answer right now. The twin
+    shown, or the one named (the comparison asks about either side)."""
+    state = twin_state() if profile is None else _state_of(profile)
     if state is None:
         return {"available": False}
     llm = _llm()
@@ -404,21 +415,16 @@ def compare(request: CompareRequest) -> dict:
     if llm is None:
         return {"available": False, "reason": "no_llm_key"}
 
-    def state_of(profile: str):
-        root = profile_root(profile)
-        if root is None:
-            return None
-        if os.environ.get("DITTO_DATA_ROOT"):
-            return twin_state()
-        found = workspace.resolve(profile)
-        return _states.get(root, memory_dir(found))
-
-    left = state_of(request.left)
+    left = _state_of(request.left)
     if left is None:
         return {"available": False, "reason": "no_persona"}
+    if request.right == request.left:
+        return {"available": False, "reason": "same_twin"}
     against_baseline = request.right == "baseline"
+    # Someone the twin knows, against the baseline only: two twins share no one.
+    known = against_baseline and request.interlocutor in left.interlocutors
     chat = ChatRequest(
-        interlocutor=request.interlocutor if against_baseline else None,
+        interlocutor=request.interlocutor if known else None,
         mode=request.mode,
         message=request.message[:MAX_TASK_CHARS],
     )
@@ -435,7 +441,7 @@ def compare(request: CompareRequest) -> dict:
                 {"who": "baseline", "name": left.name, "messages": baseline(left.name, llm, chat)}
             )
         else:
-            right = state_of(request.right)
+            right = _state_of(request.right)
             if right is None:
                 return {"available": False, "reason": "no_persona"}
             answers.append(

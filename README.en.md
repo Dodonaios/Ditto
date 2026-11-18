@@ -36,11 +36,7 @@ LLM_API_KEY=<your key>
 
 For Anthropic: `LLM_PROVIDER=anthropic` and, for example, `LLM_MODEL=claude-opus-5-5`.
 
-The prebuilt Persona Model of Aris is not in the repository yet (see "Status"). Until it is, build it once with your key, after `up` has run:
-
-```bash
-docker compose run --rm demo-analyze run
-```
+Aris, the synthetic persona, comes ready and needs no key: Persona Model, psychometric profile, fidelity results and face. The key is needed to talk to him, to build a twin of your own, and to run the tests again.
 
 ## What you will see
 
@@ -172,9 +168,9 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 
 ## Status
 
-What has and has not been verified, as of 17 November 2026:
+What has and has not been verified, as of 18 November 2026:
 
-- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, building from the page (the synthetic persona, and uploads into a temporary data folder), and 154 automated tests.
+- **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), ingest and split on the synthetic persona, the memory, the `face` step and the 3D face on Aris's photos, building from the page (the synthetic persona, and uploads into a temporary data folder), the comparison and the fidelity test from the page, and more than 180 automated tests.
 - **On a GPU:** Aris's LoRA v0 trained on an RTX 3060 Ti with 8 GB (132 examples, 3 epochs). The replay test has not yet run with the LoRA engine.
 - **With a real LLM:** Aris's analysis and replay test ran with `gpt-6-luna`. The Persona Model and the results are in [`demo/persona/`](./demo/persona/), so a clean clone shows them without a key.
 - **Not yet on real exports:** the connectors have been tried only on our own samples.
