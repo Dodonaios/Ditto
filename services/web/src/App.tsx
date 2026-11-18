@@ -8,17 +8,20 @@ import {
   type ProfileCard,
   type ProfilesResponse,
   type TwinInfo,
+  clearCache,
+  getCached,
   getJson,
   maskStyle,
   profileName,
 } from "./api";
 import { Build } from "./Build";
 import { Compare } from "./Compare";
+import { Loading } from "./Loading";
 import { DataView } from "./DataView";
 import { DITTO_BACKDROP, DittoLogo } from "./Ditto";
 import { DittoScene } from "./DittoScene";
 import { EvalView } from "./EvalView";
-import { ChartIcon, ColumnsIcon, UsersIcon } from "./Icons";
+import { ColumnsIcon, UsersIcon } from "./Icons";
 import { Persona } from "./Persona";
 import { Profiles } from "./Profiles";
 import { StyleCard } from "./StyleCard";
@@ -26,12 +29,17 @@ import { Twin } from "./Twin";
 
 type Step = "build" | "data" | "persona" | "twin" | "eval";
 
-const STEPS: { key: Step; label: string }[] = [
-  { key: "build", label: "Δημιουργία" },
-  { key: "data", label: "Δεδομένα" },
-  { key: "persona", label: "Persona Model" },
-  { key: "twin", label: "Twin" },
-  { key: "eval", label: "Πιστότητα" },
+// From the raw data to the answers, in order. A twin that is ready opens at "Μίλα".
+const STEPS: { key: Step; label: string; hint: string }[] = [
+  { key: "build", label: "Δημιουργία", hint: "Ανέβασμα των exports και χτίσιμο του twin" },
+  { key: "data", label: "Δεδομένα", hint: "Τι μπήκε από κάθε πηγή, και τι κρατήθηκε στην άκρη για το τεστ" },
+  {
+    key: "persona",
+    label: "Τι έμαθε",
+    hint: "Το Persona Model: γνώση, ύφος, προτιμήσεις, αποφάσεις, και το ψυχομετρικό προφίλ",
+  },
+  { key: "twin", label: "Μίλα", hint: "Chat, απόφαση ή κείμενο, με το «γιατί» δίπλα σε κάθε απάντηση" },
+  { key: "eval", label: "Πιστότητα", hint: "Πόσο μοιάζουν οι απαντήσεις του με του πραγματικού ανθρώπου" },
 ];
 
 // What the header and the person's card need, loaded once and again after a build.
@@ -46,9 +54,11 @@ type Overview = {
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ok"; overview: Overview };
 
+// Through the steps' cache: the Persona Model and the report fetched here are the ones the
+// steps show next, without loading them again.
 async function optional<T>(url: string): Promise<T | null> {
   try {
-    return await getJson<T>(url);
+    return await getCached<T>(url);
   } catch {
     return null;
   }
@@ -97,7 +107,12 @@ function Stepper({ step, overview, onStep }: { step: Step; overview: Overview; o
         return (
           <span key={item.key} style={{ display: "contents" }}>
             {index > 0 && <span className={`stepper-line ${done ? "done" : ""}`} />}
-            <button className={`stepper-item ${state}`} onClick={() => onStep(item.key)}>
+            <button
+              className={`stepper-item ${state}`}
+              onClick={() => onStep(item.key)}
+              title={item.hint}
+              aria-label={item.label}
+            >
               <span className="stepper-dot">{done && step !== item.key ? "✓" : index}</span>
               {item.label}
             </button>
@@ -190,6 +205,34 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
   );
 }
 
+// The person in one line, above every step but the chat (which has its own) and the data
+// (which has the whole card).
+function PersonBar({ overview, title }: { overview: Overview; title: string }) {
+  const { footprint, twin } = overview;
+  const sources = footprint.available
+    ? Object.values(footprint.sources).filter((counts) => Number(counts.kept ?? 0) > 0)
+    : [];
+  const messages = sources.reduce((sum, counts) => sum + Number(counts.messages ?? 0), 0);
+  const name = twin.available ? twin.subject.name : title;
+  return (
+    <section className="person-bar">
+      {overview.portrait ? (
+        <img className="portrait small" src={overview.portrait} alt="" style={maskStyle(overview.mask)} />
+      ) : (
+        <span className="portrait small empty">〃</span>
+      )}
+      <div className="person-bar-name">
+        {name} <span className="mark">〃</span>
+      </div>
+      <div className="person-bar-sub">
+        {twin.available ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}` : "Δεν υπάρχει ακόμα twin"}
+        {messages > 0 && ` · ${messages} μηνύματα από ${sources.length} πηγές`}
+        {overview.findings !== null && ` · ${overview.findings} ευρήματα`}
+      </div>
+    </section>
+  );
+}
+
 // How the page moves from one view to the next: towards the step chosen, or a crossfade
 // when it switches to other data. Browsers without view transitions just change.
 type Motion = "forward" | "back" | "swap";
@@ -253,6 +296,7 @@ export function App() {
   const [pending, setPending] = useState<string | null>(null);
 
   const load = useCallback(() => {
+    clearCache();
     loadOverview()
       .then((overview) => setState({ kind: "ok", overview }))
       .catch(() => setState({ kind: "error" }));
@@ -276,13 +320,19 @@ export function App() {
   const goStep = (next: Step) => {
     if (next === step) return;
     const order = STEPS.findIndex((item) => item.key === next) - STEPS.findIndex((item) => item.key === step);
-    transition(order > 0 ? "forward" : "back", () => setStep(next));
+    transition(order > 0 ? "forward" : "back", () => {
+      setStep(next);
+      window.scrollTo(0, 0);
+    });
   };
 
   const goView = (next: View) => {
     if (next === view) return;
     if (next !== "profile") loadProfiles();
-    transition("swap", () => setView(next));
+    transition("swap", () => {
+      setView(next);
+      window.scrollTo(0, 0);
+    });
   };
 
   // Open a twin: show it, without restarting anything. A twin with no data starts at step 0.
@@ -298,13 +348,16 @@ export function App() {
         });
         if (!response.ok) throw new Error(String(response.status));
       }
+      clearCache();
       const overview = await loadOverview();
-      const next = at ?? (overview.footprint.available ? "data" : "build");
+      // A twin that can answer opens at the chat; one being built, where it stands.
+      const next = at ?? (overview.twin.available ? "twin" : overview.footprint.available ? "data" : "build");
       transition("swap", () => {
         setState({ kind: "ok", overview });
         setStep(next);
         setView("profile");
         setPending(null);
+        window.scrollTo(0, 0);
       });
     } catch {
       setState({ kind: "error" });
@@ -378,26 +431,18 @@ export function App() {
         <button
           className={"rail-item" + (view !== "compare" ? " active" : "")}
           onClick={() => goView("home")}
-          title="Twins"
-          aria-label="Twins"
+          title="Τα twins σου"
         >
           <UsersIcon size={20} />
+          <span className="rail-label">Twins</span>
         </button>
         <button
           className={"rail-item" + (view === "compare" ? " active" : "")}
           onClick={() => goView("compare")}
-          title="Σύγκριση"
-          aria-label="Σύγκριση"
+          title="Το ίδιο μήνυμα σε δύο twins, ή σε ένα twin και στο baseline"
         >
           <ColumnsIcon size={20} />
-        </button>
-        <button
-          className="rail-item"
-          onClick={() => void open(activeId, "eval")}
-          title="Πιστότητα του twin που είναι ανοιχτό"
-          aria-label="Πιστότητα"
-        >
-          <ChartIcon size={20} />
+          <span className="rail-label">Σύγκριση</span>
         </button>
       </nav>
 
@@ -419,7 +464,7 @@ export function App() {
                   onCompare={() => goView("compare")}
                 />
               ) : (
-                <p className="hint">Φόρτωση…</p>
+                <Loading lines={4} />
               )}
             </div>
           </>
@@ -429,12 +474,12 @@ export function App() {
           <>
             {brand}
             <div className="stage" key="compare">
-              {profiles ? <Compare cards={profiles.profiles} /> : <p className="hint">Φόρτωση…</p>}
+              {profiles ? <Compare cards={profiles.profiles} /> : <Loading lines={4} />}
             </div>
           </>
         )}
 
-        {view === "profile" && state.kind === "loading" && <p className="hint">Φόρτωση…</p>}
+        {view === "profile" && state.kind === "loading" && <Loading lines={5} />}
         {view === "profile" && state.kind === "ok" && (
           <>
             <header className="topbar">
@@ -447,7 +492,13 @@ export function App() {
               </nav>
             </header>
             <Stepper step={step} overview={state.overview} onStep={goStep} />
-            <Person key={activeId} overview={state.overview} title={name} />
+            {step === "data" && <Person key={activeId} overview={state.overview} title={name} />}
+            {step !== "data" && step !== "twin" && <PersonBar key={activeId} overview={state.overview} title={name} />}
+            {step === "persona" && (
+              <div className="persona-style">
+                <StyleCard fallback={null} />
+              </div>
+            )}
             <div className="stage" key={activeId + "-" + step}>
               {step === "build" && (
                 <Build

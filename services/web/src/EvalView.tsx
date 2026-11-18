@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { getJson, postJson } from "./api";
+import { clearCache, getCached, getJson, postJson } from "./api";
+import { Loading } from "./Loading";
 
 type Measures = Record<string, number>;
 type Row = {
@@ -273,13 +274,18 @@ export function EvalView() {
   const [report, setReport] = useState<EvalResponse | null>(null);
 
   const load = useCallback(() => {
-    getJson<EvalResponse>("/api/eval")
+    getCached<EvalResponse>("/api/eval")
       .then(setReport)
       .catch(() => setReport({ available: false }));
   }, []);
   useEffect(load, [load]);
+  // After a run: the report is new, so nothing kept from before.
+  const reload = useCallback(() => {
+    clearCache();
+    load();
+  }, [load]);
 
-  if (report === null) return <p className="hint">Φόρτωση…</p>;
+  if (report === null) return <Loading lines={5} />;
   if (!report.available) {
     return (
       <>
@@ -288,7 +294,7 @@ export function EvalView() {
           Το τεστ κρατά στην άκρη πραγματικές απαντήσεις, που δεν τις είδε ποτέ ούτε η ανάλυση ούτε η μνήμη, και βάζει
           το αντίγραφο να απαντήσει στη θέση τους. Μετά τις συγκρίνει με τις πραγματικές.
         </p>
-        <RunPanel hasReport={false} onFinished={load} />
+        <RunPanel hasReport={false} onFinished={reload} />
       </>
     );
   }
@@ -303,7 +309,7 @@ export function EvalView() {
         ούτε η μνήμη. Κάθε μηχανή παίρνει τη συζήτηση μέχρι εκείνο το σημείο και απαντά. Το baseline είναι το ίδιο LLM
         που ξέρει μόνο το όνομα: η διαφορά του από το twin είναι ό,τι έμαθε από το footprint.
       </p>
-      <RunPanel hasReport onFinished={load} />
+      <RunPanel hasReport onFinished={reload} />
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Πόσο μοιάζει η απάντηση με την πραγματική</h3>

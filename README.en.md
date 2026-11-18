@@ -48,9 +48,9 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 |---|---|---|
 | 0 Build (Δημιουργία) | Builds the twin from raw data: uploading the exports, who you are and who has consented, and the pipeline steps with their progress. Before the analysis it shows what it will cost | For the analysis |
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
-| 2 Persona Model | What the system learned about the person: knowledge, style per audience, preferences, decision patterns. Every line opens to show the messages that support it | To build it |
-| 3 Twin | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel | For the chat |
-| 4 Evaluation (Αξιολόγηση) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
+| 2 What it learned (Τι έμαθε) | The Persona Model: knowledge, style per audience, preferences, decision patterns, and the psychometric profile. Every line opens to show the messages that support it. Above them, the style fingerprint in numbers | To build it |
+| 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel. A twin that is ready opens here | For the chat |
+| 4 Fidelity (Πιστότητα) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
 
 ## Key features
 

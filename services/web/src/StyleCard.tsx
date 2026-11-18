@@ -2,14 +2,14 @@
 // from their own messages. Numbers only, beside the person's card.
 import { useEffect, useState } from "react";
 
-import { type StyleResponse, getJson } from "./api";
+import { type StyleResponse, getCached } from "./api";
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 export function StyleCard({ fallback }: { fallback: React.ReactNode }) {
   const [found, setFound] = useState<StyleResponse | null>(null);
   useEffect(() => {
-    getJson<StyleResponse>("/api/style")
+    getCached<StyleResponse>("/api/style")
       .then(setFound)
       .catch(() => setFound({ available: false }));
   }, []);

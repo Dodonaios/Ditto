@@ -184,6 +184,24 @@ export type CompareResponse =
 export const profileName = (card: ProfileCard) =>
   card.name ?? card.label ?? (card.kind === "demo" ? "Άρης" : "Το δικό μου twin");
 
+// What the steps fetch, kept while the same twin is shown: going back to a step shows it at
+// once instead of loading it again. Cleared when the twin changes or something is rebuilt.
+const cache = new Map<string, Promise<unknown>>();
+
+export function clearCache() {
+  cache.clear();
+}
+
+export function getCached<T>(url: string): Promise<T> {
+  let found = cache.get(url) as Promise<T> | undefined;
+  if (!found) {
+    found = getJson<T>(url);
+    cache.set(url, found);
+    found.catch(() => cache.delete(url));
+  }
+  return found;
+}
+
 export async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(String(res.status));
