@@ -46,6 +46,8 @@ services:
       - ./demo/persona/eval:/precomputed-eval:ro
       # Το ευρετήριο της μνήμης, ανά χώρο: γράφεται μία φορά, ώστε να μην ξαναϋπολογίζεται.
       - memory:/memory
+      # Τα τεστ πιστότητας που τρέχουν από τη σελίδα, ένας φάκελος ανά twin.
+      - reports:/reports
     depends_on:
       demo-analyze:
         condition: service_completed_successfully
@@ -305,3 +307,4 @@ volumes:
   # Ποιον χώρο δείχνει η σελίδα, και το ευρετήριο της μνήμης του twin.
   state:
   memory:
+  reports:
