@@ -6,6 +6,51 @@ import { createDitto, faceDepth } from "./dittoBlob";
 import { FACE_TRIANGLES } from "./faceMesh";
 import { pixelRatio, startLoop } from "./renderLoop";
 
+// The outline of the face in MediaPipe's mesh: where the face meets the portrait card behind.
+const FACE_OVAL = [
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377,
+  152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+]; // prettier-ignore
+// How opaque the face is, by how many triangles a point is from the outline: it fades into
+// the card over the last two rings, so no line shows where they meet when the head turns.
+const EDGE_ALPHA = [0, 0.55, 0.88];
+
+// The same lighting everywhere the face looks straight ahead: there, ambient plus key make
+// exactly the photo. Turned away from the key light it darkens a little, and the depth shows.
+const AMBIENT = 0.82;
+const KEY = 0.18;
+
+function edgeAlpha(count: number, triangles: readonly number[]): Float32Array {
+  const near: Set<number>[] = Array.from({ length: count }, () => new Set());
+  for (let i = 0; i < triangles.length; i += 3) {
+    const [a, b, c] = [triangles[i], triangles[i + 1], triangles[i + 2]];
+    near[a].add(b).add(c);
+    near[b].add(a).add(c);
+    near[c].add(a).add(b);
+  }
+  const ring = new Array<number>(count).fill(Infinity);
+  let current = FACE_OVAL.filter((index) => index < count);
+  current.forEach((index) => (ring[index] = 0));
+  for (let step = 1; step < EDGE_ALPHA.length && current.length > 0; step++) {
+    const next: number[] = [];
+    for (const index of current) {
+      for (const other of near[index]) {
+        if (ring[other] === Infinity) {
+          ring[other] = step;
+          next.push(other);
+        }
+      }
+    }
+    current = next;
+  }
+  // White, so the texture stays as it is; only the alpha changes.
+  const colors = new Float32Array(count * 4).fill(1);
+  ring.forEach((distance, index) => {
+    colors[index * 4 + 3] = distance < EDGE_ALPHA.length ? EDGE_ALPHA[distance] : 1;
+  });
+  return colors;
+}
+
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
 // Each upper eyelid point and the lower eyelid point it closes onto.
 const EYELIDS: [number, number][] = [
@@ -24,7 +69,8 @@ const WOBBLE_MS = 1300;
 const TRANSFORM_MS = 1500;
 
 // The person's face in 3D: their portrait laid on the 478 points found in it.
-// It blinks and moves a little. The twin has no voice, so the mouth stays still.
+// Lit softly, so its depth shows as the head turns; its edges fade into the portrait behind.
+// It blinks, breathes and moves a little. The twin has no voice, so the mouth stays still.
 // A mask, not a photorealistic head, and always labelled as an AI twin.
 export function Face() {
   const [face, setFace] = useState<FaceInfo | null>(null);
@@ -95,10 +141,23 @@ export function Face() {
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geometry.setIndex([...FACE_TRIANGLES]);
+    geometry.setAttribute("color", new THREE.BufferAttribute(edgeAlpha(points.length, FACE_TRIANGLES), 4));
+    geometry.computeVertexNormals();
     const texture = new THREE.TextureLoader().load(face.portrait);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+    const material = new THREE.MeshLambertMaterial({
+      map: texture,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      transparent: true,
+    });
     const mesh = new THREE.Mesh(geometry, material);
+
+    // Light in three.js's units: π is the whole photo's brightness on a surface facing it.
+    scene.add(new THREE.AmbientLight(0xffffff, Math.PI * AMBIENT));
+    const key = new THREE.DirectionalLight(0xffffff, Math.PI * KEY);
+    key.position.set(0, 0, 1); // from the camera: straight ahead, the face is the photo
+    scene.add(key);
 
     // The head turns around a point behind the face, as a real head does.
     const centre = new THREE.Vector3();
@@ -207,6 +266,8 @@ export function Face() {
       head.rotation.y = 0.16 * Math.sin(t * 0.45);
       head.rotation.x = 0.05 * Math.sin(t * 0.7);
       head.rotation.z = 0.02 * Math.sin(t * 0.3);
+      // A breath: barely there, but a face that never moves at all looks like a picture.
+      head.position.y = 0.006 * Math.sin(t * 1.25);
       renderer.render(scene, camera);
     };
     draw(start);
