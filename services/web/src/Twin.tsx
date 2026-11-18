@@ -14,6 +14,7 @@ import {
   maskStyle,
   postJson,
 } from "./api";
+import { Corrections } from "./Corrections";
 import { Ditto } from "./Ditto";
 import { Face } from "./Face";
 
@@ -84,9 +85,8 @@ function WhyPanel({ why, title }: { why: Why | null | undefined; title: string }
       <aside className="why">
         <h3>{title}</h3>
         <p className="why-item">
-          Αυτή η απάντηση ήρθε από τη μηχανή LoRA: το Krikri, εκπαιδευμένο στους διαλόγους του. Δεν
-          διαβάζει Persona Model ούτε αναμνήσεις· ό,τι ξέρει είναι στα βάρη του, άρα δεν υπάρχει κάτι να
-          δείξει εδώ.
+          Αυτή η απάντηση ήρθε από τη μηχανή LoRA: το Krikri, εκπαιδευμένο στους διαλόγους του. Δεν διαβάζει Persona
+          Model ούτε αναμνήσεις· ό,τι ξέρει είναι στα βάρη του, άρα δεν υπάρχει κάτι να δείξει εδώ.
         </p>
       </aside>
     );
@@ -96,8 +96,8 @@ function WhyPanel({ why, title }: { why: Why | null | undefined; title: string }
       <aside className="why">
         <h3>{title}</h3>
         <p className="why-item">
-          Μετά από κάθε απάντηση, εδώ φαίνεται τι τη διαμόρφωσε: ποια στοιχεία του Persona Model
-          εφαρμόστηκαν και ποιες αναμνήσεις ανακλήθηκαν. Μέσα στη συζήτηση το twin δεν τα αναφέρει ποτέ.
+          Μετά από κάθε απάντηση, εδώ φαίνεται τι τη διαμόρφωσε: ποια στοιχεία του Persona Model εφαρμόστηκαν και ποιες
+          αναμνήσεις ανακλήθηκαν. Μέσα στη συζήτηση το twin δεν τα αναφέρει ποτέ.
         </p>
       </aside>
     );
@@ -207,15 +207,7 @@ function PieceCard({
 }
 
 // Step 3: talk to the twin. It answers in bursts, as the person writes, and explains itself aside.
-export function Twin({
-  info,
-  portrait,
-  mask,
-}: {
-  info: TwinInfo;
-  portrait: string | null;
-  mask: string | null;
-}) {
+export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: string | null; mask: string | null }) {
   // Who the twin is talking to: the first person it knows from a chat, to start with; "" is
   // someone unknown, a choice of its own that nothing replaces.
   const [interlocutor, setInterlocutor] = useState<string>(() =>
@@ -237,6 +229,13 @@ export function Twin({
   const [kind, setKind] = useState<Kind>("email");
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  // "Δεν θα το έλεγα έτσι": the answer being corrected, the text, and the answers corrected
+  // already (by mode, since chat and decision number their answers each on their own).
+  const [fixing, setFixing] = useState<number | null>(null);
+  const [fixText, setFixText] = useState("");
+  const [fixed, setFixed] = useState<Record<string, string[]>>({});
+  const [fixProblem, setFixProblem] = useState<string | null>(null);
+  const [fixCount, setFixCount] = useState(0);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -334,8 +333,57 @@ export function Twin({
     }
   }
 
+  // What one answer of the twin was answering: the turn of the other side just before it.
+  function asked(answer: number): string {
+    const first = bubbles.findIndex((bubble) => bubble.answer === answer);
+    const before: string[] = [];
+    for (let index = first - 1; index >= 0 && bubbles[index].role === "them"; index -= 1) {
+      before.unshift(bubbles[index].text);
+    }
+    return before.join(MESSAGE_BREAK);
+  }
+
+  function startFix(answer: number) {
+    setFixing(answer);
+    setFixProblem(null);
+    setFixText(
+      bubbles
+        .filter((bubble) => bubble.answer === answer)
+        .map((bubble) => bubble.text)
+        .join("\n"),
+    );
+  }
+
+  async function saveFix(answer: number) {
+    const lines = fixText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return;
+    try {
+      const response = await postJson<{ available: boolean; reason?: string }>("/api/corrections", {
+        interlocutor: interlocutor || null,
+        mode,
+        message: asked(answer),
+        answer: bubbles.filter((bubble) => bubble.answer === answer).map((bubble) => bubble.text),
+        corrected: lines.join("\n"),
+      });
+      if (!response.available) {
+        setFixProblem(response.reason === "cannot_save" ? "Δεν αποθηκεύτηκε." : "Γράψε πρώτα πώς θα το έλεγε.");
+        return;
+      }
+      setFixed((all) => ({ ...all, [`${mode}:${answer}`]: lines }));
+      setFixing(null);
+      setFixCount((count) => count + 1);
+    } catch {
+      setFixProblem("Δεν αποθηκεύτηκε: δεν απαντά το twin API.");
+    }
+  }
+
   function reset(next: () => void) {
     next();
+    setFixing(null);
+    setFixed({});
     setBubbles([]);
     setPieces([]);
     setWhys([]);
@@ -369,6 +417,7 @@ export function Twin({
     setWhys(back?.whys ?? []);
     setSelected(back?.selected ?? null);
     setProblem(null);
+    setFixing(null);
     setMode(next);
   }
 
@@ -382,9 +431,7 @@ export function Twin({
   const canSend = (!needsLlm || info.can_answer) && (!needsLora || info.lora !== null);
   return (
     <>
-      {!info.can_answer && needsLlm && (
-        <p className="notice">{REASONS.no_llm_key}</p>
-      )}
+      {!info.can_answer && needsLlm && <p className="notice">{REASONS.no_llm_key}</p>}
       <div className="twin">
         <section className="card chat">
           <div className="chat-head">
@@ -400,18 +447,18 @@ export function Twin({
                 {writing && kind === "note" ? (
                   <span>τον εαυτό του</span>
                 ) : (
-                <select
-                  value={interlocutor}
-                  onChange={(event) => reset(() => setInterlocutor(event.target.value))}
-                  aria-label="Ποιος συνομιλητής είσαι"
-                >
-                  {contacts.map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name}
-                    </option>
-                  ))}
-                  <option value="">κάποιος άγνωστος</option>
-                </select>
+                  <select
+                    value={interlocutor}
+                    onChange={(event) => reset(() => setInterlocutor(event.target.value))}
+                    aria-label="Ποιος συνομιλητής είσαι"
+                  >
+                    {contacts.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.name}
+                      </option>
+                    ))}
+                    <option value="">κάποιος άγνωστος</option>
+                  </select>
                 )}
               </div>
             </div>
@@ -494,27 +541,81 @@ export function Twin({
                   onAgain={() => void writePiece(piece.task, piece)}
                 />
               ))}
-            {!writing && bubbles.map((bubble, index) => (
-              <div
-                key={index}
-                className={`row ${bubble.role} ${
-                  bubble.role === "twin" && bubble.answer === selected ? "selected" : ""
-                }`}
-              >
-                {bubble.role === "twin" && (
-                  // The ditto mark opens each answer: what follows is the copy speaking.
-                  <span className="mark" aria-hidden="true">
-                    {bubbles[index - 1]?.answer !== bubble.answer ? "〃" : ""}
-                  </span>
-                )}
-                <span
-                  className={`bubble ${bubble.role === "twin" ? "subject" : "other"}`}
-                  onClick={() => bubble.answer !== undefined && setSelected(bubble.answer)}
-                >
-                  {bubble.text}
-                </span>
-              </div>
-            ))}
+            {!writing &&
+              bubbles.map((bubble, index) => {
+                // After the last message of an answer: "Δεν θα το έλεγα έτσι", or the correction.
+                const answer = bubble.answer;
+                const last =
+                  bubble.role === "twin" &&
+                  answer !== undefined &&
+                  bubbles[index + 1]?.answer !== answer &&
+                  !(busy && index === bubbles.length - 1);
+                const done = answer !== undefined ? fixed[`${mode}:${answer}`] : undefined;
+                return (
+                  <div key={index} style={{ display: "contents" }}>
+                    <div
+                      className={`row ${bubble.role} ${
+                        bubble.role === "twin" && bubble.answer === selected ? "selected" : ""
+                      }`}
+                    >
+                      {bubble.role === "twin" && (
+                        // The ditto mark opens each answer: what follows is the copy speaking.
+                        <span className="mark" aria-hidden="true">
+                          {bubbles[index - 1]?.answer !== bubble.answer ? "〃" : ""}
+                        </span>
+                      )}
+                      <span
+                        className={`bubble ${bubble.role === "twin" ? "subject" : "other"}`}
+                        onClick={() => bubble.answer !== undefined && setSelected(bubble.answer)}
+                      >
+                        {bubble.text}
+                      </span>
+                    </div>
+                    {last && answer !== undefined && fixing !== answer && (
+                      <div className="fix-row">
+                        {done ? (
+                          <span className="fix-done">✓ Θα το λαμβάνει υπόψη: «{done.join(" / ")}»</span>
+                        ) : (
+                          <button className="link" onClick={() => startFix(answer)}>
+                            Δεν θα το έλεγα έτσι
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {last && answer !== undefined && fixing === answer && (
+                      <form
+                        className="fix-form"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void saveFix(answer);
+                        }}
+                      >
+                        <label className="hint" htmlFor={`fix-${answer}`} style={{ margin: 0 }}>
+                          Πώς θα το έλεγε {info.subject.name}; Μία γραμμή για κάθε μήνυμα. Από εδώ και πέρα το twin θα
+                          το βλέπει πρώτο, σε μηνύματα που μοιάζουν.
+                        </label>
+                        <textarea
+                          id={`fix-${answer}`}
+                          autoFocus
+                          rows={3}
+                          maxLength={2000}
+                          value={fixText}
+                          onChange={(event) => setFixText(event.target.value)}
+                        />
+                        <div className="run-actions">
+                          <button className="send" disabled={!fixText.trim()}>
+                            Κράτα τη διόρθωση
+                          </button>
+                          <button className="ghost" type="button" onClick={() => setFixing(null)}>
+                            Άκυρο
+                          </button>
+                        </div>
+                        {fixProblem && <p className="notice">{fixProblem}</p>}
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
             {busy && (
               <div className="typing">
                 <Ditto size={34} mood="wobble" />
@@ -557,6 +658,7 @@ export function Twin({
             why={selected === null ? undefined : whys[selected]}
             title={writing ? "Γιατί το έγραψε έτσι" : "Γιατί απάντησε έτσι"}
           />
+          <Corrections refresh={fixCount} />
         </div>
       </div>
     </>

@@ -135,7 +135,18 @@ export const SOURCE_LABELS: Record<string, string> = {
   note: "σημείωση",
   instagram: "Instagram",
   messenger: "Messenger",
+  correction: "διόρθωσή σου",
 };
+
+// How the person would really have answered, written under an answer of the twin.
+export type CorrectionItem = {
+  id: string;
+  created: string;
+  name: string | null;
+  message: string;
+  corrected: string[];
+};
+export type CorrectionsResponse = { available: false } | { available: true; items: CorrectionItem[] };
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
   knowledge: "Γνώση",

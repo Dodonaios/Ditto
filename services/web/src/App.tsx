@@ -432,6 +432,7 @@ export function App() {
           className={"rail-item" + (view !== "compare" ? " active" : "")}
           onClick={() => goView("home")}
           title="Τα twins σου"
+          aria-label="Twins"
         >
           <UsersIcon size={20} />
           <span className="rail-label">Twins</span>
@@ -440,6 +441,7 @@ export function App() {
           className={"rail-item" + (view === "compare" ? " active" : "")}
           onClick={() => goView("compare")}
           title="Το ίδιο μήνυμα σε δύο twins, ή σε ένα twin και στο baseline"
+          aria-label="Σύγκριση"
         >
           <ColumnsIcon size={20} />
           <span className="rail-label">Σύγκριση</span>
