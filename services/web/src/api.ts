@@ -49,13 +49,19 @@ export type PersonaResponse =
 
 export type Person = { id: string; name: string };
 
+// Someone the twin can talk or write to, and where they talk with the person (whatsapp, email…).
+export type Interlocutor = Person & { sources: string[] };
+
+// Where chat contacts come from; email contacts are offered only when writing an email.
+export const CHAT_SOURCES = ["whatsapp", "instagram", "messenger"];
+
 export type TwinInfo =
   | { available: false }
   | {
       available: true;
       subject: Person;
       snapshot: string | null;
-      interlocutors: Person[];
+      interlocutors: Interlocutor[];
       memories: number;
       search: "hybrid" | "words";
       can_answer: boolean;

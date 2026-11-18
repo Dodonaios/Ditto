@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  CHAT_SOURCES,
   type ChatResponse,
+  type Interlocutor,
   MESSAGE_BREAK,
   SECTION_LABELS,
   SOURCE_LABELS,
@@ -33,6 +35,13 @@ type EngineKey = "llm" | "lora" | "both";
 
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
 type Bubble = { role: "them" | "twin"; text: string; answer?: number };
+
+// Who can be picked: chat contacts in the chat, the decision and a message; email contacts
+// only for an email.
+function contactsFor(people: Interlocutor[], mode: Mode, kind: Kind): Interlocutor[] {
+  const wanted = mode === "write" && kind === "email" ? ["email"] : CHAT_SOURCES;
+  return people.filter((person) => person.sources.some((source) => wanted.includes(source)));
+}
 
 const REASONS: Record<string, string> = {
   no_llm_key: "Το twin χρειάζεται κλειδί LLM για να απαντήσει: βάλε το LLM_API_KEY στο .env και ξανασήκωσε το project.",
@@ -204,10 +213,10 @@ export function Twin({
   portrait: string | null;
   mask: string | null;
 }) {
-  // Who the twin is talking to: the first person it knows, to start with; "" is someone unknown,
-  // a choice of its own that nothing replaces.
+  // Who the twin is talking to: the first person it knows from a chat, to start with; "" is
+  // someone unknown, a choice of its own that nothing replaces.
   const [interlocutor, setInterlocutor] = useState<string>(() =>
-    info.available && info.interlocutors.length > 0 ? info.interlocutors[0].id : "",
+    info.available ? (contactsFor(info.interlocutors, "chat", "email")[0]?.id ?? "") : "",
   );
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
@@ -329,12 +338,23 @@ export function Twin({
     setProblem(null);
   }
 
-  // Into or out of write mode the screen changes: start again. Chat and decision share it.
-  function changeMode(next: Mode) {
-    if ((next === "write") !== (mode === "write")) reset(() => setMode(next));
-    else setMode(next);
+  // The person chosen stays if they are in the list of what comes next; otherwise the first one
+  // there. Someone unknown is in every list.
+  function keepContact(nextMode: Mode, nextKind: Kind) {
+    if (!info.available || interlocutor === "") return;
+    const list = contactsFor(info.interlocutors, nextMode, nextKind);
+    if (!list.some((person) => person.id === interlocutor)) setInterlocutor(list[0]?.id ?? "");
   }
 
+  // Into or out of write mode the screen changes: start again. Chat and decision share it.
+  function changeMode(next: Mode) {
+    if ((next === "write") !== (mode === "write")) {
+      keepContact(next, kind);
+      reset(() => setMode(next));
+    } else setMode(next);
+  }
+
+  const contacts = contactsFor(info.interlocutors, mode, kind);
   const them = info.interlocutors.find((person) => person.id === interlocutor);
   const nameOf = (id: string | null) =>
     info.interlocutors.find((person) => person.id === id)?.name ?? "κάποιον άγνωστο";
@@ -367,7 +387,7 @@ export function Twin({
                   onChange={(event) => reset(() => setInterlocutor(event.target.value))}
                   aria-label="Ποιος συνομιλητής είσαι"
                 >
-                  {info.interlocutors.map((person) => (
+                  {contacts.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.name}
                     </option>
@@ -413,7 +433,14 @@ export function Twin({
               <div className="kinds-row">
                 <div className="mode" role="group" aria-label="Τι να γράψει">
                   {(Object.keys(KIND_LABELS) as Kind[]).map((key) => (
-                    <button key={key} className={kind === key ? "active" : ""} onClick={() => setKind(key)}>
+                    <button
+                      key={key}
+                      className={kind === key ? "active" : ""}
+                      onClick={() => {
+                        keepContact(mode, key);
+                        setKind(key);
+                      }}
+                    >
                       {KIND_LABELS[key]}
                     </button>
                   ))}

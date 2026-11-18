@@ -336,8 +336,11 @@ def test_twin_api_without_and_with_a_key(root, monkeypatch):
     info = client.get("/twin").json()
     assert info["available"] and not info["can_answer"]
     assert info["subject"] == {"id": "aris", "name": "Άρης Δελής"}
-    assert {"id": "myrto", "name": "Μυρτώ Σαρρή"} in info["interlocutors"]
-    assert "dimitris" not in {person["id"] for person in info["interlocutors"]}  # no consent
+    people = {person["id"]: person for person in info["interlocutors"]}
+    assert people["myrto"]["name"] == "Μυρτώ Σαρρή"
+    assert people["myrto"]["sources"] == ["email", "whatsapp"]
+    assert people["ioanna"]["sources"] == ["email"]  # only in emails: not offered in the chat
+    assert "dimitris" not in people  # no consent
     assert info["search"] == "words" and info["memories"] > 100
     assert info["snapshot"].startswith("2026-")
 

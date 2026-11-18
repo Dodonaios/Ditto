@@ -298,7 +298,10 @@ def twin() -> dict:
         "available": True,
         "subject": state.participants.subject.model_dump(),
         "snapshot": state.snapshot.date().isoformat() if state.snapshot else None,
-        "interlocutors": [person.model_dump() for person in state.participants.people],
+        "interlocutors": [
+            person.model_dump() | {"sources": state.sources.get(person.id, [])}
+            for person in state.participants.people
+        ],
         "memories": len(state.index.memories),
         "search": "hybrid" if state.index.embedder else "words",
         "can_answer": llm is not None,
