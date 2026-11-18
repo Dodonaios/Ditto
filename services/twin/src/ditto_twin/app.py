@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -240,6 +241,42 @@ def _eval_report(root: Path, kind: str, profile: str | None = None) -> Path | No
     return next((report for report in candidates if report.is_file()), None)
 
 
+CERTAINTY_ORDER = {"high": 0, "medium": 1, "low": 2}
+
+
+def _strongest_traits(root: Path, count: int = 2) -> list[dict]:
+    """The traits of the psychometric profile that stand out most: high or low, the surest
+    first. For the card on the first screen; the whole profile is on the twin's page."""
+    profile = load_profile(root / "analysis")
+    if profile is None:
+        return []
+    marked = [t for t in profile.traits if t.level in ("high", "low")]
+    marked.sort(key=lambda t: CERTAINTY_ORDER.get(t.certainty, 3))
+    return [{"trait": t.trait, "level": t.level} for t in marked[:count]]
+
+
+def _fidelity(report: Path | None) -> dict | None:
+    """The last replay test in one line: how often the blind judge preferred the twin to the
+    baseline. None before any test."""
+    if report is None:
+        return None
+    try:
+        judged = json.loads(report.read_text(encoding="utf-8")).get("judge") or {}
+    except (OSError, ValueError):
+        return None
+    pairs = judged.get("pairs") or {}
+    for name in ("both", "twin", "lora"):
+        tally = pairs.get(f"{name} vs baseline")
+        if tally:
+            return {
+                "engine": name,
+                "wins": tally.get(name, 0),
+                "losses": tally.get("baseline", 0),
+                "ties": tally.get("tie", 0),
+            }
+    return None
+
+
 def _card(profile: str, root: Path, kind: str) -> dict:
     """What a twin's card on the first screen shows. Counts and numbers only."""
     normalized = root / "normalized"
@@ -261,6 +298,7 @@ def _card(profile: str, root: Path, kind: str) -> dict:
             bursts = None
     fingerprint = style.fingerprint(root)
     query = f"?profile={profile}"
+    built = (root / "normalized" / CONVERSATIONS_FILE).is_file()
     return {
         "id": profile,
         "kind": kind,
@@ -275,6 +313,11 @@ def _card(profile: str, root: Path, kind: str) -> dict:
         else None,
         "bursts": bursts,
         "style": fingerprint["overall"] if fingerprint else None,
+        "traits": _strongest_traits(root),
+        "fidelity": _fidelity(evaluated),
+        "deletable": kind == workspace.OWN
+        and workspace.deletable(profile)
+        and (workspace.made_by_page(profile) or built),
         "progress": {
             "data": kind == workspace.DEMO or (raw.is_dir() and any(raw.iterdir())),
             "consent": kind == workspace.DEMO or (root / "consent" / "people.json").is_file(),
@@ -403,6 +446,24 @@ class CompareRequest(BaseModel):
     interlocutor: str | None = None  # only against the baseline: one twin's person
     left: str  # a twin
     right: str  # another twin, or "baseline"
+
+
+@app.post("/profiles/{profile}/forget")
+def forget_profile(profile: str) -> dict:
+    """What the twin API keeps of a twin the builder has just deleted: its memory index, its
+    corrections and its replay tests. The page asks for this right after the builder."""
+    if not workspace.is_profile_id(profile):
+        return {"forgotten": False}
+    # Only once the builder has deleted the twin. The first one is emptied, not deleted.
+    if workspace.own_root(profile).is_dir() and profile != workspace.subject():
+        return {"forgotten": False}
+    for folder in (
+        Path(os.environ.get("DITTO_MEMORY", "/memory")) / profile,
+        Path(os.environ.get("DITTO_REPORTS", "/reports")) / profile,
+    ):
+        shutil.rmtree(folder, ignore_errors=True)
+    _states.forget(workspace.own_root(profile))
+    return {"forgotten": True}
 
 
 class CorrectionRequest(BaseModel):

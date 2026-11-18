@@ -59,7 +59,7 @@ class Workspace:
 
 def own_is_folder() -> bool:
     """True when your data lives in your own DATA_DIR folder rather than in the Docker volume."""
-    return bool(os.environ.get("DITTO_OWN_IS_FOLDER"))
+    return workspace.own_is_folder()
 
 
 def current() -> Workspace:
@@ -89,9 +89,9 @@ def create_profile(label: str) -> str:
 
 
 def forget_profile(profile: str) -> None:
-    """Delete one of your twins: exports, consent list, everything built from them.
-    Only in the Docker volume; a DATA_DIR folder is the person's own to manage."""
-    if not workspace.is_profile_id(profile):
+    """Delete one of your twins: exports, consent list, everything built from them. In a
+    DATA_DIR folder only a twin the page made; the first one there is the person's own."""
+    if not workspace.deletable(profile):
         raise ValueError(f"not a twin of your own: {profile!r}")
     folder = workspace.own_root(profile)
     if folder.is_dir():

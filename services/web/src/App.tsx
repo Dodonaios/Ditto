@@ -147,7 +147,7 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
         <div className="card">
           <div className={`person ${overview.portrait ? "" : "waiting"}`}>
             {overview.portrait ? (
-              <img className="portrait" src={overview.portrait} alt="" style={maskStyle(overview.mask)} />
+              <img className="portrait twin-face" src={overview.portrait} alt="" style={maskStyle(overview.mask)} />
             ) : (
               // No face yet: Ditto, waiting for someone to copy.
               <DittoScene size={92} />
@@ -217,9 +217,9 @@ function PersonBar({ overview, title }: { overview: Overview; title: string }) {
   return (
     <section className="person-bar">
       {overview.portrait ? (
-        <img className="portrait small" src={overview.portrait} alt="" style={maskStyle(overview.mask)} />
+        <img className="portrait small twin-face" src={overview.portrait} alt="" style={maskStyle(overview.mask)} />
       ) : (
-        <span className="portrait small empty">〃</span>
+        <span className="portrait small empty twin-face">〃</span>
       )}
       <div className="person-bar-name">
         {name} <span className="mark">〃</span>
@@ -291,7 +291,6 @@ export function App() {
   const [step, setStep] = useState<Step>("data");
   const [state, setState] = useState<State>({ kind: "loading" });
   const [profiles, setProfiles] = useState<ProfilesResponse | null>(null);
-  const [storage, setStorage] = useState<"volume" | "folder">("volume");
   // The twin being opened: the page follows once its data is in.
   const [pending, setPending] = useState<string | null>(null);
 
@@ -305,14 +304,17 @@ export function App() {
     getJson<ProfilesResponse>("/api/profiles")
       .then(setProfiles)
       .catch(() => setState({ kind: "error" }));
-    getJson<{ storage: "volume" | "folder" }>("/api/build/workspace")
-      .then((found) => setStorage(found.storage))
-      .catch(() => undefined);
   }, []);
   useEffect(() => {
     load();
     loadProfiles();
   }, [load, loadProfiles]);
+  // The header, steps and card rise in once, when the page first opens; after that only the
+  // view transitions move things, so nothing moves twice.
+  useEffect(() => {
+    const timer = window.setTimeout(() => (document.documentElement.dataset.ready = "1"), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const activeId = (state.kind === "ok" ? state.overview.footprint.profile : null) ?? profiles?.active ?? "demo";
   const activeCard = profiles?.profiles.find((card) => card.id === activeId);
@@ -339,6 +341,10 @@ export function App() {
   async function open(id: string, at?: Step) {
     if (pending) return;
     setPending(id);
+    // The face of the twin being opened carries over to its page; no other card's does.
+    document.querySelectorAll<HTMLElement>("[data-face]").forEach((element) => {
+      element.style.viewTransitionName = element.dataset.face === id ? "twin-face" : "";
+    });
     try {
       if (id !== activeId) {
         const response = await fetch("/api/build/workspace", {
@@ -389,18 +395,19 @@ export function App() {
     }
   }
 
+  // Asked already, inside the card. The builder deletes the twin's data; then the twin API
+  // drops what it kept of it (memory index, corrections, replay tests).
   async function forget(card: ProfileCard) {
-    const sure = window.confirm(
-      "Να σβηστεί το twin «" +
-        profileName(card) +
-        "» από αυτόν τον υπολογιστή; Τα exports, η λίστα συναίνεσης και ό,τι χτίστηκε από αυτά. Δεν αναιρείται.",
-    );
-    if (!sure) return;
-    await fetch("/api/build/profiles/" + encodeURIComponent(card.id) + "/forget", {
+    const response = await fetch("/api/build/profiles/" + encodeURIComponent(card.id) + "/forget", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: true }),
     });
+    if (response.ok) {
+      await fetch("/api/profiles/" + encodeURIComponent(card.id) + "/forget", { method: "POST" }).catch(
+        () => undefined,
+      );
+    }
     load();
     loadProfiles();
   }
@@ -459,7 +466,6 @@ export function App() {
                 <Profiles
                   cards={profiles.profiles}
                   active={activeId}
-                  canForget={storage === "volume"}
                   onOpen={(id, at) => void open(id, at)}
                   onCreate={(label) => void create(label)}
                   onForget={(card) => void forget(card)}

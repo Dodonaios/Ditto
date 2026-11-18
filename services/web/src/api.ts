@@ -182,8 +182,29 @@ export type ProfileCard = {
   mask: string | null;
   bursts: number | null;
   style: StyleMeasures | null;
+  // The traits of the psychometric profile that stand out most, and the last replay test.
+  traits: { trait: string; level: "low" | "high" }[];
+  fidelity: { engine: string; wins: number; losses: number; ties: number } | null;
+  // Whether the page may delete it (in a DATA_DIR folder, only twins the page made).
+  deletable: boolean;
   progress: { data: boolean; consent: boolean; built: boolean; persona: boolean };
 };
+
+// "υψηλή ευσυνειδησία", "χαμηλός νευρωτισμός": a trait and its level, in words that agree.
+const TRAIT_WORDS: Record<string, { name: string; masculine?: boolean }> = {
+  openness: { name: "ανοιχτότητα" },
+  conscientiousness: { name: "ευσυνειδησία" },
+  extraversion: { name: "εξωστρέφεια" },
+  agreeableness: { name: "προσήνεια" },
+  neuroticism: { name: "νευρωτισμός", masculine: true },
+};
+
+export function traitPhrase(trait: string, level: "low" | "high"): string {
+  const words = TRAIT_WORDS[trait] ?? { name: trait };
+  const adjective =
+    level === "high" ? (words.masculine ? "υψηλός" : "υψηλή") : words.masculine ? "χαμηλός" : "χαμηλή";
+  return `${adjective} ${words.name}`;
+}
 
 export type ProfilesResponse = { active: string; profiles: ProfileCard[] };
 

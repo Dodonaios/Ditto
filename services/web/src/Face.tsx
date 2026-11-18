@@ -7,10 +7,6 @@ import { FACE_TRIANGLES } from "./faceMesh";
 import { pixelRatio, startLoop } from "./renderLoop";
 
 // Landmark numbers of MediaPipe's face mesh that the animation moves.
-const LOWER_INNER_LIP = 14;
-const UPPER_INNER_LIP = 13;
-const CHIN = 152;
-const CHEEKS = [234, 454];
 // Each upper eyelid point and the lower eyelid point it closes onto.
 const EYELIDS: [number, number][] = [
   [159, 145], [158, 153], [160, 144], [161, 163], [157, 154], [246, 7], [173, 155],
@@ -28,14 +24,12 @@ const WOBBLE_MS = 1300;
 const TRANSFORM_MS = 1500;
 
 // The person's face in 3D: their portrait laid on the 478 points found in it.
-// It blinks, moves a little, and opens its mouth while the twin's messages arrive.
+// It blinks and moves a little. The twin has no voice, so the mouth stays still.
 // A mask, not a photorealistic head, and always labelled as an AI twin.
-export function Face({ speaking }: { speaking: boolean }) {
+export function Face() {
   const [face, setFace] = useState<FaceInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("ditto");
   const holder = useRef<HTMLDivElement>(null);
-  const speakingRef = useRef(speaking);
-  speakingRef.current = speaking;
   // When the face started to grow out of Ditto; null while Ditto is still itself.
   const morphStart = useRef<number | null>(null);
 
@@ -114,15 +108,6 @@ export function Face({ speaking }: { speaking: boolean }) {
     mesh.position.set(-centre.x, -centre.y, -centre.z - 0.35);
     head.add(mesh);
 
-    // Inside of the mouth: dark, just behind the lips, seen only when it opens.
-    const [mx, my] = points[LOWER_INNER_LIP];
-    const faceWidth = Math.abs(points[CHEEKS[0]][0] - points[CHEEKS[1]][0]);
-    const insideMaterial = new THREE.MeshBasicMaterial({ color: 0x2a1414 });
-    const inside = new THREE.Mesh(new THREE.CircleGeometry(faceWidth * 0.32, 24), insideMaterial);
-    inside.scale.set(1, 0.7, 1);
-    inside.position.set((mx - 0.5) * 2, -(my - 0.5) * 2, base[LOWER_INNER_LIP * 3 + 2] - 0.06);
-    mesh.add(inside);
-
     // The rest of the portrait (hair, ears, neck) on a card just behind the face, moving with
     // it, its edges fading into the dark: the face stands out in 3D, the rest follows.
     const outline = [10, 152, 234, 454].map((i) => base[i * 3 + 2]);
@@ -187,24 +172,11 @@ export function Face({ speaking }: { speaking: boolean }) {
     head.add(ditto.group);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-    // How much each point follows the jaw: everything below the lips, less towards the cheeks.
-    const lipY = points[LOWER_INNER_LIP][1];
-    const drop = 0.32 * (points[CHIN][1] - points[UPPER_INNER_LIP][1]);
-    const jawWeight = points.map(([x, y]) => {
-      const below = smoothstep(lipY - 0.004, lipY + 0.012, y);
-      const across = Math.max(0, 1 - ((x - mx) / (0.75 * faceWidth)) ** 2);
-      return below * across;
-    });
-
-    let open = 0;
     let blink = 0;
     let nextBlink = 1.5;
     const start = performance.now();
     const draw = (now: number) => {
       const t = (now - start) / 1000;
-      // Syllable-like opening while speaking, eased back to closed when silent.
-      const target = speakingRef.current ? 0.35 + 0.65 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.7)) : 0;
-      open += (target - open) * 0.35;
       if (t > nextBlink) {
         blink = Math.min(1, (t - nextBlink) / 0.08);
         if (t > nextBlink + 0.18) {
@@ -216,9 +188,6 @@ export function Face({ speaking }: { speaking: boolean }) {
       }
 
       positions.set(base);
-      for (let i = 0; i < jawWeight.length; i++) {
-        if (jawWeight[i] > 0) positions[i * 3 + 1] -= 2 * drop * open * jawWeight[i];
-      }
       for (const [upper, lower] of EYELIDS) {
         for (let k = 0; k < 3; k++) {
           const a = base[upper * 3 + k];
@@ -228,7 +197,7 @@ export function Face({ speaking }: { speaking: boolean }) {
       geometry.attributes.position.needsUpdate = true;
 
       // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
-      // and the live face (which blinks and speaks) takes over only once the change is complete.
+      // and the live face (which blinks) takes over only once the change is complete.
       const begun = morphStart.current;
       const progress = begun === null ? 0 : Math.min(1, (now - begun) / TRANSFORM_MS);
       ditto.update(still ? 0 : t, smoothstep(0, 1, progress), begun === null && !still ? 1 : 0);
@@ -236,14 +205,14 @@ export function Face({ speaking }: { speaking: boolean }) {
       cardMaterial.opacity = smoothstep(0.45, 1, progress);
 
       head.rotation.y = 0.16 * Math.sin(t * 0.45);
-      head.rotation.x = 0.05 * Math.sin(t * 0.7) + (speakingRef.current ? 0.02 * Math.sin(t * 5) : 0);
+      head.rotation.x = 0.05 * Math.sin(t * 0.7);
       head.rotation.z = 0.02 * Math.sin(t * 0.3);
       renderer.render(scene, camera);
     };
     draw(start);
-    // Every frame while it speaks or changes; about half as often while it only breathes and blinks.
+    // Every frame while it changes; about half as often while it only moves a little and blinks.
     const changing = () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100;
-    const stop = startLoop(element, draw, () => speakingRef.current || changing());
+    const stop = startLoop(element, draw, changing);
 
     return () => {
       gone = true;
@@ -251,7 +220,6 @@ export function Face({ speaking }: { speaking: boolean }) {
       geometry.dispose();
       material.dispose();
       cardMaterial.dispose();
-      insideMaterial.dispose();
       fadeTexture.dispose();
       ditto.dispose();
       texture.dispose();

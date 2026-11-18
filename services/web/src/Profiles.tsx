@@ -2,43 +2,62 @@
 // first; then the person's own twins, and a card to make a new one.
 import { useState } from "react";
 
-import { type ProfileCard, maskStyle, profileName } from "./api";
+import { type ProfileCard, maskStyle, profileName, traitPhrase } from "./api";
 import { Ditto } from "./Ditto";
 import { ColumnsIcon, PlusIcon } from "./Icons";
-
-const percent = (value: number) => `${Math.round(value * 100)}%`;
-
-function Bar({ value, tone = "violet" }: { value: number; tone?: "violet" | "sand" }) {
-  return (
-    <div className="mini-bar">
-      <i className={tone} style={{ width: percent(Math.max(0, Math.min(1, value))) }} />
-    </div>
-  );
-}
 
 function Card({
   card,
   active,
-  canForget,
   onOpen,
   onForget,
 }: {
   card: ProfileCard;
   active: boolean;
-  canForget: boolean;
   onOpen: (at?: "twin" | "persona") => void;
   onForget: () => void;
 }) {
   const demo = card.kind === "demo";
   const steps = Object.values(card.progress).filter(Boolean).length;
   const ready = card.progress.persona;
+  // The ✕ asks once, inside the card: a deletion cannot be undone.
+  const [asking, setAsking] = useState(false);
+  // The open twin's face carries over to its page (see "twin-face" in styles.css).
+  const face = active ? { viewTransitionName: "twin-face" } : {};
   return (
     <article className={`profile-card ${demo ? "demo" : ""} ${active ? "active" : ""}`}>
+      {card.deletable && !asking && (
+        <button className="card-x" onClick={() => setAsking(true)} aria-label={`Διαγραφή του ${profileName(card)}`}>
+          ✕
+        </button>
+      )}
+      {asking && (
+        <div className="card-ask" role="alertdialog" aria-label="Επιβεβαίωση διαγραφής">
+          <p>
+            Να σβηστεί το «{profileName(card)}»; Τα exports, η λίστα συναίνεσης, ό,τι χτίστηκε, η μνήμη και οι
+            διορθώσεις του. Δεν αναιρείται.
+          </p>
+          <div className="profile-actions">
+            <button className="send danger" onClick={onForget}>
+              Σβήσ' το
+            </button>
+            <button className="ghost" onClick={() => setAsking(false)}>
+              Όχι
+            </button>
+          </div>
+        </div>
+      )}
       <div className="profile-head">
         {card.portrait ? (
-          <img className="portrait" src={card.portrait} alt="" style={maskStyle(card.mask)} />
+          <img
+            className="portrait"
+            data-face={card.id}
+            src={card.portrait}
+            alt=""
+            style={{ ...maskStyle(card.mask), ...face }}
+          />
         ) : (
-          <div className="profile-ditto">
+          <div className="profile-ditto" data-face={card.id} style={face}>
             <Ditto size={52} mood="idle" />
           </div>
         )}
@@ -69,22 +88,28 @@ function Card({
               <div className="figure-name">πηγές</div>
             </div>
           </div>
-          {card.style && (
-            <div className="profile-style">
-              <span>greeklish</span>
-              <Bar value={card.style.greeklish} />
-              <span className="value">{percent(card.style.greeklish)}</span>
-              <span>ριπές</span>
-              <Bar value={(card.style.burst - 1) / 2} tone="sand" />
-              <span className="value">{card.style.burst.toFixed(1)}</span>
-            </div>
-          )}
+          <dl className="profile-facts">
+            <dt>Προσωπικότητα</dt>
+            <dd>
+              {card.traits.length > 0
+                ? card.traits.map((item) => traitPhrase(item.trait, item.level)).join(" · ")
+                : "χωρίς ψυχομετρικό ακόμα"}
+            </dd>
+            <dt>Πιστότητα</dt>
+            <dd>
+              {card.fidelity
+                ? `κερδίζει το baseline ${card.fidelity.wins}–${card.fidelity.losses}`
+                : "χωρίς τεστ ακόμα"}
+            </dd>
+          </dl>
         </>
       ) : (
         <div className="profile-progress">
           <p className="hint">Περιμένει τα δεδομένα για να πάρει μορφή.</p>
           <span>βήμα {Math.min(steps + 1, 4)} από 4</span>
-          <Bar value={steps / 4} />
+          <div className="mini-bar">
+            <i style={{ width: `${Math.round((steps / 4) * 100)}%` }} />
+          </div>
         </div>
       )}
 
@@ -101,11 +126,6 @@ function Card({
         >
           {ready ? "Τι έμαθε" : "Συνέχισε"}
         </button>
-        {canForget && (
-          <button className="link danger" onClick={onForget} title="Σβήνει τα δεδομένα αυτού του twin">
-            Διαγραφή
-          </button>
-        )}
       </div>
     </article>
   );
@@ -167,7 +187,6 @@ function NewCard({
 export function Profiles({
   cards,
   active,
-  canForget,
   onOpen,
   onCreate,
   onForget,
@@ -175,7 +194,6 @@ export function Profiles({
 }: {
   cards: ProfileCard[];
   active: string;
-  canForget: boolean;
   onOpen: (id: string, at?: "twin" | "persona") => void;
   onCreate: (label: string) => void;
   onForget: (card: ProfileCard) => void;
@@ -212,7 +230,6 @@ export function Profiles({
             key={card.id}
             card={card}
             active={card.id === active}
-            canForget={canForget && card.kind === "own" && card.progress.data}
             onOpen={(at) => onOpen(card.id, at)}
             onForget={() => onForget(card)}
           />
