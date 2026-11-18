@@ -31,6 +31,7 @@ services:
       DITTO_OWN_IS_FOLDER: ${DATA_DIR:+yes}
       SUBJECT_ID: ${SUBJECT_ID:-subject_01}
       TWIN_EFFORT: ${TWIN_EFFORT:-}
+      TWIN_EXAMPLES: ${TWIN_EXAMPLES:-}
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -239,6 +240,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       TWIN_EFFORT: ${TWIN_EFFORT:-}
+      TWIN_EXAMPLES: ${TWIN_EXAMPLES:-}
       TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
       TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
     volumes:

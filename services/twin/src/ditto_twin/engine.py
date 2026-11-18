@@ -244,6 +244,8 @@ class TwinState:
         )
 
 
+OFF = {"off", "no", "false", "0"}
+
 # How many people the measured numbers list: the ones written to most.
 MEASURED_PEOPLE = 12
 
@@ -382,8 +384,9 @@ def _memory_block(memory: Memory, state: TwinState) -> str:
 
 
 def reply_examples(state: TwinState, request: ChatRequest) -> list[Memory]:
-    """The person's own past replies closest to this turn, those to this person first."""
-    if state.replies is None:
+    """The person's own past replies closest to this turn, those to this person first.
+    TWIN_EXAMPLES=off leaves them out, to measure what they add."""
+    if state.replies is None or os.environ.get("TWIN_EXAMPLES", "").strip().lower() in OFF:
         return []
     recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
     return examples.select(

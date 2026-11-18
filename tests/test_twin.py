@@ -568,3 +568,12 @@ def test_the_twin_is_shown_his_own_replies_to_similar_messages(root):
     shown = re.findall(r"^\[e\d+\] a chat with ([^,]+),", block, flags=re.MULTILINE)
     assert shown and shown[0] == "Ελένη Δελή"  # replies to his mother come first
     assert "\n  you: " in block
+
+
+def test_the_past_replies_can_be_switched_off(root, monkeypatch):
+    state = engine.load_state(root, None)
+    request = engine.ChatRequest(interlocutor="eleni", message="Πότε θα έρθεις για φαγητό;")
+    assert engine.reply_examples(state, request)
+
+    monkeypatch.setenv("TWIN_EXAMPLES", "off")
+    assert engine.reply_examples(state, request) == []
