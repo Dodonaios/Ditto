@@ -50,7 +50,7 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 What it learned (Τι έμαθε) | The Persona Model: knowledge, style per audience, preferences, decision patterns, and the psychometric profile. Every line opens to show the messages that support it. Above them, the style fingerprint in numbers | To build it |
 | 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel. Under each answer, "I wouldn't say it like that". A twin that is ready opens here | For the chat |
-| 4 Fidelity (Πιστότητα) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
+| 4 Fidelity (Πιστότητα) | How close the twin's answers are to what the person really wrote, against a baseline. And the game "Which one is real?" (Ποιο είναι το αληθινό;): the real reply and the twin's in random order, and you guess | To run the test; not for the game |
 
 ## Key features
 
@@ -138,6 +138,7 @@ For every reply of the person that was set aside, each engine is given the conve
 - **Surface measures, without an LLM:** same script (Greek or greeklish), number of messages, length, capitals and punctuation, shared words.
 - **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style. It judges every case twice, with the order swapped, so position does not count. A win counts only when the two readings do not disagree.
 - **A baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned from the footprint.
+- **People as judges:** in "Which one is real?" whoever plays sees the same moments and guesses which reply is the real one. If the twin could not be told from the person at all, they would pick the right one about half the time.
 
 **Results for Aris.** 16 replies kept aside, with the LLM engine. The judge was `gpt-6-luna`.
 
