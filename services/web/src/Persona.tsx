@@ -9,10 +9,13 @@ import {
   SECTION_LABELS,
   SOURCE_LABELS,
   type SectionKey,
+  clearCache,
+  getCached,
   getJson,
   postJson,
 } from "./api";
 import { BookIcon, ForkIcon, HeartIcon, PenIcon } from "./Icons";
+import { Loading } from "./Loading";
 
 const SECTIONS: { key: SectionKey; hint: string; icon: typeof BookIcon }[] = [
   { key: "knowledge", hint: "Τι ξέρει και τι ισχύει για τη ζωή του.", icon: BookIcon },
@@ -126,7 +129,7 @@ function Psychometrics() {
   const [problem, setProblem] = useState<string | null>(null);
 
   const load = () =>
-    getJson<PsychometricsResponse>("/api/psychometrics")
+    getCached<PsychometricsResponse>("/api/psychometrics")
       .then(setProfile)
       .catch(() => setProfile({ available: false }));
   useEffect(() => {
@@ -149,6 +152,7 @@ function Psychometrics() {
         if (step?.state !== "done") setProblem(step?.error ?? "Δεν ολοκληρώθηκε.");
         break;
       }
+      clearCache();
       await load();
     } catch (error) {
       setProblem(
@@ -161,7 +165,7 @@ function Psychometrics() {
     }
   };
 
-  if (profile === null) return <p className="hint">Φόρτωση…</p>;
+  if (profile === null) return <Loading />;
   const note = (
     <p className="hint">
       Εκτιμήσεις από τα μηνύματα, για να τις διαβάζεις: ένα σύντομο Big Five και τι κάνει σε μερικές συνηθισμένες
@@ -247,12 +251,12 @@ export function Persona() {
   const [section, setSection] = useState<SectionKey | "psychometrics">("knowledge");
 
   useEffect(() => {
-    getJson<PersonaResponse>("/api/persona")
+    getCached<PersonaResponse>("/api/persona")
       .then(setPersona)
       .catch(() => setPersona({ available: false }));
   }, []);
 
-  if (persona === null) return <p className="hint">Φόρτωση του Persona Model…</p>;
+  if (persona === null) return <Loading lines={5} />;
   if (!persona.available) {
     return (
       <>

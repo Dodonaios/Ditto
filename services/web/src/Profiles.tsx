@@ -26,7 +26,7 @@ function Card({
   card: ProfileCard;
   active: boolean;
   canForget: boolean;
-  onOpen: (at?: "twin") => void;
+  onOpen: (at?: "twin" | "persona") => void;
   onForget: () => void;
 }) {
   const demo = card.kind === "demo";
@@ -94,8 +94,12 @@ function Card({
             Μίλα
           </button>
         )}
-        <button className={ready ? "ghost" : "send"} onClick={() => onOpen()}>
-          {ready ? "Άνοιγμα" : "Συνέχισε"}
+        <button
+          className={ready ? "ghost" : "send"}
+          onClick={() => onOpen(ready ? "persona" : undefined)}
+          title={ready ? "Το Persona Model: τι έμαθε για τον άνθρωπο" : "Συνέχισε το χτίσιμο"}
+        >
+          {ready ? "Τι έμαθε" : "Συνέχισε"}
         </button>
         {canForget && (
           <button className="link danger" onClick={onForget} title="Σβήνει τα δεδομένα αυτού του twin">
@@ -108,8 +112,15 @@ function Card({
 }
 
 // "+ New twin": a name, and the page opens it at step 0.
-function NewCard({ onCreate }: { onCreate: (label: string) => void }) {
-  const [open, setOpen] = useState(false);
+function NewCard({
+  open,
+  setOpen,
+  onCreate,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onCreate: (label: string) => void;
+}) {
   const [label, setLabel] = useState("");
   if (!open) {
     return (
@@ -165,19 +176,36 @@ export function Profiles({
   cards: ProfileCard[];
   active: string;
   canForget: boolean;
-  onOpen: (id: string, at?: "twin") => void;
+  onOpen: (id: string, at?: "twin" | "persona") => void;
   onCreate: (label: string) => void;
   onForget: (card: ProfileCard) => void;
   onCompare: () => void;
 }) {
   const comparable = cards.filter((card) => card.progress.persona).length;
+  const [creating, setCreating] = useState(false);
+  const example = cards.find((card) => card.kind === "demo" && card.progress.persona);
   return (
     <section>
       <h2>Τα twins σου</h2>
-      <p className="hint">
-        Κάθε twin είναι ένα προφίλ: τα δεδομένα του, το Persona Model, η μνήμη και το πρόσωπό του. Μένουν σε αυτόν τον
-        υπολογιστή.
-      </p>
+      <div className="card start">
+        <div>
+          <div className="start-title">Από πού να ξεκινήσεις</div>
+          <p className="hint" style={{ margin: 0 }}>
+            Μίλα με τον Άρη, ένα συνθετικό παράδειγμα, για να δεις πώς απαντά ένα twin. Ή φτιάξε το δικό σου από τα
+            exports σου: WhatsApp, Gmail, Instagram, έγγραφα. Όλα μένουν σε αυτόν τον υπολογιστή.
+          </p>
+        </div>
+        <div className="start-actions">
+          {example && (
+            <button className="send" onClick={() => onOpen(example.id, "twin")}>
+              Μίλα με το παράδειγμα
+            </button>
+          )}
+          <button className="ghost" onClick={() => setCreating(true)}>
+            Νέο twin
+          </button>
+        </div>
+      </div>
       <div className="profile-grid">
         {cards.map((card) => (
           <Card
@@ -189,7 +217,7 @@ export function Profiles({
             onForget={() => onForget(card)}
           />
         ))}
-        <NewCard onCreate={onCreate} />
+        <NewCard open={creating} setOpen={setCreating} onCreate={onCreate} />
       </div>
       {comparable > 0 && (
         <div className="card compare-teaser">
