@@ -99,7 +99,9 @@ def upload(files: list[UploadFile] = File(...), kind: str = Form("auto")) -> dic
             try:
                 done = uploads.place(temporary, name, kind, space.raw)
                 results.append({"name": name, "ok": True, **done})
-            except (uploads.UploadError, OSError, ValueError) as error:
+            except Exception as error:  # noqa: BLE001
+                # One file that cannot be read is a ✗ on that file, never an error for the whole
+                # upload. Only our own reasons are shown: a library's message could quote the file.
                 reason = str(error) if isinstance(error, uploads.UploadError) else "δεν διαβάστηκε"
                 results.append({"name": name, "ok": False, "reason": reason})
     return {"results": results, "raw": uploads.inventory(space.raw)}

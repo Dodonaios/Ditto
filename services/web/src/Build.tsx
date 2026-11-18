@@ -93,6 +93,9 @@ const UPLOAD_REASONS: Record<string, string> = {
   "unsafe path": "το zip έχει αρχεία με ύποπτες διαδρομές",
   "too many files in the zip": "το zip έχει πάρα πολλά αρχεία",
   "the zip unpacks to too much data": "το zip ανοίγει σε πάρα πολλά δεδομένα",
+  "this is a RAR, not a zip": "είναι RAR, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
+  "this is a 7z, not a zip": "είναι 7z, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
+  "not a valid zip": "δεν είναι έγκυρο zip: ίσως δεν είχε τελειώσει η συμπίεση, ή χάλασε",
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

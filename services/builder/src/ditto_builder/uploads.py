@@ -101,8 +101,24 @@ def _keep(kind: str, name: str) -> bool:
     return suffix in DOCUMENTS
 
 
+# The first bytes of archives that are not zip, though they are sometimes named .zip
+# (WinRAR's "Add to archive" makes a RAR even when the name ends in .zip).
+_NOT_ZIP = {b"Rar!": "this is a RAR, not a zip", b"7z\xbc\xaf": "this is a 7z, not a zip"}
+
+
+def _not_a_zip(archive: Path) -> UploadError:
+    with archive.open("rb") as file:
+        head = file.read(6)
+    for signature, reason in _NOT_ZIP.items():
+        if head.startswith(signature):
+            return UploadError(reason)
+    return UploadError("not a valid zip")
+
+
 def unpack(archive: Path, kind: str, raw: Path) -> dict:
     """Unpack what is useful from a zip into raw/<folder>/<name of the zip>/."""
+    if not zipfile.is_zipfile(archive):
+        raise _not_a_zip(archive)
     with zipfile.ZipFile(archive) as bundle:
         entries = [entry for entry in bundle.infolist() if not entry.is_dir()]
         if len(entries) > MAX_ENTRIES:

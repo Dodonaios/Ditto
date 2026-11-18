@@ -173,6 +173,24 @@ def test_an_instagram_zip_keeps_photos_the_profile_list_and_dms(tmp_path):
     ]
 
 
+def test_a_file_named_zip_that_is_not_one_is_a_cross_not_an_error(client, tmp_path):
+    client.post("/workspace", json={"active": "own"})
+    files = [
+        ("files", ("photos.zip", io.BytesIO(b"Rar!\x1a\x07\x01\x00 made-up rar"))),
+        ("files", ("half.zip", io.BytesIO(b"PK\x03\x04 cut short"))),
+        ("files", ("chat.txt", io.BytesIO(WHATSAPP_CHAT.encode()))),
+    ]
+
+    body = client.post("/upload", files=files)
+
+    assert body.status_code == 200
+    results = {row["name"]: row for row in body.json()["results"]}
+    assert results["photos.zip"]["reason"] == "this is a RAR, not a zip"
+    assert not results["photos.zip"]["ok"]
+    assert results["half.zip"]["reason"] == "not a valid zip"
+    assert results["chat.txt"]["ok"]  # the other files go in as usual
+
+
 def test_a_zip_cannot_write_outside_its_folder(tmp_path):
     archive = zipped(tmp_path / "in" / "evil.zip", {"../../escaped.txt": WHATSAPP_CHAT.encode()})
 
