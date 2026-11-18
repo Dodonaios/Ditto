@@ -98,7 +98,8 @@ const UPLOAD_REASONS: Record<string, string> = {
   "the rar needs a password": "το rar έχει κωδικό",
   "no tool to open rar files": "λείπει το εργαλείο που ανοίγει .rar (bsdtar, unrar ή 7z)",
   "the rar could not be read": "το rar δεν διαβάστηκε (χαλασμένο ή χωρισμένο σε κομμάτια)",
-  "this is a 7z, not a zip": "είναι 7z, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
+  "this is a 7z, not a zip":
+    "είναι 7z, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
   "not a valid zip": "δεν είναι έγκυρο zip: ίσως δεν είχε τελειώσει η συμπίεση, ή χάλασε",
 };
 
@@ -188,8 +189,7 @@ function AnalysisProgress({ step }: { step: StepView | undefined }) {
   useEffect(() => {
     const at = Date.now();
     const last = call.current;
-    const seconds =
-      last.done >= 0 && done > last.done ? (at - last.at) / 1000 / (done - last.done) : last.seconds;
+    const seconds = last.done >= 0 && done > last.done ? (at - last.at) / 1000 / (done - last.done) : last.seconds;
     call.current = { done, at, seconds: Math.max(seconds, 1) };
   }, [done]);
 
@@ -279,20 +279,19 @@ function DataScreen({
         <>
           <h3>Ο Άρης, από τα ωμά του δεδομένα</h3>
           <p className="hint">
-            Αυτό είναι το συνθετικό παράδειγμα: τα exports ενός επινοημένου ανθρώπου, μέσα στο repo. Θα
-            χτιστεί από την αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για το δικό σου
-            twin, γύρνα στα «Twins» και πάτα «Νέο twin».
+            Αυτό είναι το συνθετικό παράδειγμα: τα exports ενός επινοημένου ανθρώπου, μέσα στο repo. Θα χτιστεί από την
+            αρχή, με τα ίδια βήματα που θα έτρεχαν σε πραγματικά δεδομένα. Για το δικό σου twin, γύρνα στα «Twins» και
+            πάτα «Νέο twin».
           </p>
         </>
       ) : (
         <>
           <h3>Ρίξε εδώ τα exports σου</h3>
           <p className="hint">
-            Όλα μαζί, όπως τα κατέβασες: zip του WhatsApp, το .mbox του Gmail, το zip του Instagram ή του
-            Facebook, έγγραφα και σημειώσεις. Το σύστημα αναγνωρίζει μόνο του τι είναι το καθένα. Από το
-            Instagram και το Facebook κρατά τις φωτογραφίες και τα μηνύματά σου (DMs). Τα αιτήματα
-            μηνυμάτων, οι φωτογραφίες μέσα στα μηνύματα και τα στοιχεία του λογαριασμού δεν γράφονται
-            πουθενά.
+            Όλα μαζί, όπως τα κατέβασες: zip του WhatsApp, το .mbox του Gmail, το zip του Instagram ή του Facebook,
+            έγγραφα και σημειώσεις. Το σύστημα αναγνωρίζει μόνο του τι είναι το καθένα. Από το Instagram και το Facebook
+            κρατά τις φωτογραφίες και τα μηνύματά σου (DMs). Τα αιτήματα μηνυμάτων, οι φωτογραφίες μέσα στα μηνύματα και
+            τα στοιχεία του λογαριασμού δεν γράφονται πουθενά.
           </p>
           <div
             className={`drop big ${over ? "over" : ""}`}
@@ -324,12 +323,18 @@ function DataScreen({
                   <span className="upload-what">
                     {result.ok
                       ? `${RAW_LABELS[result.kind ?? ""] ?? result.kind} · ${result.files} ${result.files === 1 ? "αρχείο" : "αρχεία"}${result.dropped ? ` (${result.dropped} αγνοήθηκαν)` : ""}`
-                      : UPLOAD_REASONS[result.reason ?? ""] ?? result.reason}
+                      : (UPLOAD_REASONS[result.reason ?? ""] ?? result.reason)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
+          <PasteNote
+            onSaved={(result) => {
+              setResults((list) => [result, ...list]);
+              onInfo();
+            }}
+          />
           <details className="advanced">
             <summary>Προχωρημένα: πες εσύ τι είναι τα αρχεία</summary>
             <label>
@@ -422,9 +427,9 @@ function PeopleScreen({ next }: { next: () => void }) {
     <section className="card build-card">
       <h3>Ποιος είσαι, και ποιος έχει συναινέσει</h3>
       <p className="hint">
-        Αυτά είναι όλα τα ονόματα και οι διευθύνσεις που βρέθηκαν στα exports. Μια συζήτηση μπαίνει μόνο αν
-        έχουν συναινέσει όλοι όσοι συμμετέχουν σε αυτήν· οι υπόλοιπες δεν γράφονται πουθενά. Γράψε το
-        ίδιο όνομα σε δύο γραμμές και είναι ο ίδιος άνθρωπος σε όλες τις πηγές.
+        Αυτά είναι όλα τα ονόματα και οι διευθύνσεις που βρέθηκαν στα exports. Μια συζήτηση μπαίνει μόνο αν έχουν
+        συναινέσει όλοι όσοι συμμετέχουν σε αυτήν· οι υπόλοιπες δεν γράφονται πουθενά. Γράψε το ίδιο όνομα σε δύο
+        γραμμές και είναι ο ίδιος άνθρωπος σε όλες τις πηγές.
       </p>
       {sources.map((source) => (
         <div key={source}>
@@ -536,8 +541,8 @@ function BuildScreen({ info, next }: { info: BuildInfo; next: () => void }) {
     <section className="card build-card">
       <h3>Χτίσιμο</h3>
       <p className="hint">
-        Πρώτα τα δωρεάν βήματα, που τρέχουν σε αυτόν τον υπολογιστή. Μετά η ανάλυση, που καλεί το LLM: πριν
-        ξεκινήσει βλέπεις πόσο θα κοστίσει. Η μνήμη του twin χτίζεται μόνη της όταν τελειώσουν.
+        Πρώτα τα δωρεάν βήματα, που τρέχουν σε αυτόν τον υπολογιστή. Μετά η ανάλυση, που καλεί το LLM: πριν ξεκινήσει
+        βλέπεις πόσο θα κοστίσει. Η μνήμη του twin χτίζεται μόνη της όταν τελειώσουν.
       </p>
       <div className="build-actions">
         <button className="send" disabled={running} onClick={() => void buildFree()}>
@@ -602,6 +607,77 @@ function DoneScreen({ onFinished }: { onFinished: (step: "persona" | "twin") => 
         </button>
       </div>
     </section>
+  );
+}
+
+// Text pasted on the page (notes, a bio, an email), kept as a note of the twin's own, as if a
+// .txt had been uploaded. From the friend's UI idea of pasting text instead of a file.
+function PasteNote({ onSaved }: { onSaved: (result: UploadResult) => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const response = await fetch("/api/build/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, text }),
+      });
+      if (!response.ok) {
+        setProblem("Δεν αποθηκεύτηκε.");
+        return;
+      }
+      const body = await response.json();
+      onSaved({ ...body.result, name: body.result.name });
+      setTitle("");
+      setText("");
+      setOpen(false);
+    } catch {
+      setProblem("Δεν αποθηκεύτηκε.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="link paste-open" onClick={() => setOpen(true)}>
+        ή επικόλλησε κείμενο: σημειώσεις, ένα βιογραφικό, ένα email
+      </button>
+    );
+  }
+  return (
+    <div className="paste-note">
+      <input
+        value={title}
+        maxLength={60}
+        placeholder="Τίτλος (προαιρετικά)"
+        onChange={(event) => setTitle(event.target.value)}
+        aria-label="Τίτλος της σημείωσης"
+      />
+      <textarea
+        autoFocus
+        rows={6}
+        value={text}
+        placeholder="Επικόλλησε εδώ. Κρατιέται ως σημείωση δική σου, όπως ένα .txt."
+        onChange={(event) => setText(event.target.value)}
+        aria-label="Κείμενο της σημείωσης"
+      />
+      <div className="run-actions">
+        <button className="send" disabled={busy || !text.trim()} onClick={() => void save()}>
+          Κράτα τη σημείωση
+        </button>
+        <button className="ghost" onClick={() => setOpen(false)}>
+          Άκυρο
+        </button>
+      </div>
+      {problem && <p className="notice">{problem}</p>}
+    </div>
   );
 }
 

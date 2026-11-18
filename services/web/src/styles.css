@@ -2310,6 +2310,72 @@ html:not([data-ready]) .page > .hero {
   font-size: 13px;
 }
 
+/* Files: one row per upload, with an ✕ that asks once. */
+.files-table .file-name {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.file-count {
+  color: var(--text-faint);
+}
+
+.file-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.file-x {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: var(--surface-soft);
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.file-x:hover {
+  color: var(--danger);
+  background: rgba(240, 149, 149, 0.14);
+}
+
+.file-ask {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.notice.good {
+  border-color: rgba(233, 220, 195, 0.4);
+}
+
+/* Pasted notes, under the drop zone. */
+.paste-open {
+  display: block;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.paste-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.paste-note input,
+.paste-note textarea {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+
 /* The rail says in words where each button goes. */
 .rail-label {
   font-size: 10.5px;

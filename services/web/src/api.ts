@@ -236,6 +236,10 @@ export type AnalyticsResponse = {
   };
 };
 
+// Files: what was uploaded to each twin of the person's own, to see and delete.
+export type FileRow = { twin: string; kind: string; name: string; files: number; bytes: number; modified: string };
+export type FilesResponse = { twins: { id: string; name: string }[]; files: FileRow[] };
+
 export const TRAIT_NAMES: Record<string, string> = {
   openness: "Ανοιχτότητα",
   conscientiousness: "Ευσυνειδησία",

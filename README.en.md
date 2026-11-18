@@ -40,7 +40,7 @@ Aris, the synthetic persona, comes ready and needs no key: Persona Model, psycho
 
 ## What you will see
 
-The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**, and at its foot to **Analytics**: each twin's personality in numbers, side by side (Big Five, "what they do when…", how they write, what was learned, how faithful it is), and what stands out across them.
+The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**, and at its foot to **Files** (Αρχεία: what you uploaded to each twin, with an ✕ to delete a file) and to **Analytics**: each twin's personality in numbers, side by side (Big Five, "what they do when…", how they write, what was learned, how faithful it is), and what stands out across them.
 
 A twin opens on the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
@@ -180,7 +180,7 @@ What has and has not been verified, as of 18 November 2026:
 
 ## With your own data
 
-**From the page, with no setup:** on the twins screen, open **"Το δικό μου twin"** ("my own twin") or make one with **"Νέο twin"** ("new twin"). In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. It also takes a `.rar`, as WinRAR makes them, even when it is named `.zip`. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you delete it. You move from one twin to another without a restart.
+**From the page, with no setup:** on the twins screen, open **"Το δικό μου twin"** ("my own twin") or make one with **"Νέο twin"** ("new twin"). In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. It also takes a `.rar`, as WinRAR makes them, even when it is named `.zip`. You can also paste text (notes, a bio), kept as a note. A file is deleted from Files: the free steps are built again on their own, and the Persona Model changes when you run the analysis again. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you delete it. You move from one twin to another without a restart.
 
 **With your own folder (`DATA_DIR`), from the command line:**
 
