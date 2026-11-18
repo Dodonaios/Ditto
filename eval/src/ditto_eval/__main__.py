@@ -7,7 +7,7 @@ from pathlib import Path
 
 import ditto_llm
 from ditto_schema import SCHEMA_VERSION
-from ditto_twin import engine, lora_engine, pick
+from ditto_twin import engine
 from ditto_twin.memory import load_embedder
 
 from . import __version__, replay
@@ -29,15 +29,7 @@ def run_replay(limit: int | None, with_judge: bool) -> int:
         print("No Persona Model: run the ingest, split and analyze steps first.")
         return 1
 
-    engines: dict[str, replay.Engine] = {
-        "twin": replay.twin_engine(state, llm),
-        "baseline": replay.baseline_engine(state.participants, llm),
-    }
-    if lora_engine.endpoint():
-        engines["lora"] = lambda case: lora_engine.answer(state, replay._request(case))["messages"]
-        # The LoRA proposes, the LLM picks.
-        engines["both"] = lambda case: pick.answer(state, llm, replay._request(case))["messages"]
-
+    engines = replay.engines_for(state, llm)
     report = replay.run(root, engines, judge_llm=llm if with_judge else None, limit=limit)
     print(f"ditto-eval {__version__} (schema {SCHEMA_VERSION}), {llm.name}")
     print(f"  replay: cases={report['cases']}")

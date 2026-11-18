@@ -6,6 +6,7 @@ shuffled for every case, so it cannot favour one by position or by name.
 """
 
 import random
+from collections.abc import Callable
 from itertools import combinations
 from typing import Literal
 
@@ -53,8 +54,15 @@ def _prompt(row: dict, first: list[str], second: list[str]) -> str:
     )
 
 
-def run(rows: list[dict], engines: list[str], llm: LLM, seed: int = 0) -> dict:
-    """Judge every pair of engines on every case. Adds the verdicts to the rows."""
+def run(
+    rows: list[dict],
+    engines: list[str],
+    llm: LLM,
+    seed: int = 0,
+    on_step: Callable[[], None] | None = None,
+) -> dict:
+    """Judge every pair of engines on every case. Adds the verdicts to the rows.
+    on_step is called after each verdict, for a progress bar."""
     shuffle = random.Random(seed)
     totals = {name: {"meaning": 0, "style": 0, "judged": 0, "wins": 0} for name in engines}
     pairs: dict[str, dict[str, int]] = {}
@@ -62,6 +70,8 @@ def run(rows: list[dict], engines: list[str], llm: LLM, seed: int = 0) -> dict:
     for left, right in combinations(engines, 2):
         tally = pairs.setdefault(f"{left} vs {right}", {left: 0, right: 0, "tie": 0, "failed": 0})
         for row in rows:
+            if on_step is not None and row is not rows[0]:
+                on_step()
             flipped = shuffle.random() < 0.5
             first, second = (right, left) if flipped else (left, right)
             try:
@@ -86,6 +96,8 @@ def run(rows: list[dict], engines: list[str], llm: LLM, seed: int = 0) -> dict:
                 totals[name]["style"] += min(5, max(1, style))
                 totals[name]["judged"] += 1
             row.setdefault("verdicts", {})[f"{left} vs {right}"] = winner
+        if on_step is not None and rows:
+            on_step()
 
     return {
         "by": llm.name,
