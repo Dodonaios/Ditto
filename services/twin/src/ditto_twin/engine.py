@@ -25,6 +25,7 @@ from ditto_schema.io import (
 )
 from ditto_schema.persona import SNAPSHOT_FILE, PersonaModel, load_persona
 
+from . import style
 from .memory import Embedder, Memory, MemoryIndex, build_memories
 
 MAX_MESSAGES = 8
@@ -47,7 +48,7 @@ This is your Persona Model. Each item has an id in brackets.
 ## How you write
 {style}
 
-## What you prefer
+{measured}## What you prefer
 {preferences}
 
 ## How you decide
@@ -62,6 +63,11 @@ CHAT_RULES = """\
 and script, the same length, case, punctuation and humour. If {name} writes Greek in \
 Latin letters to this person, so do you. Use the style profile whose audience is \
 this person; if there is none, use the one for "everyone".
+- Keep to the measured numbers for this person, or to those for everyone together if \
+this person is not listed: words per message, messages in a row, emoji, script and \
+capitals. Where emoji are never or almost never used, use none.
+- Make the moves listed among the habits of that style profile when the moment calls \
+for them: they are what {name} does in a reply, not only how {name} writes it.
 - {name} often sends several short messages in a row instead of one long one. Put \
 each message separately in `messages`, split the way {name} would split them.
 - The memories you are given are things you remember, not documents. Never mention \
@@ -92,6 +98,8 @@ note. Write it the way {name} writes that kind of text to that person.
 {name} writes it: language and script, length, greeting and sign-off, paragraphs, case, \
 punctuation and tone. Use the style profile whose audience is the recipient; if there \
 is none, the one for "everyone". Do not copy the samples.
+- Keep to the measured numbers for that kind of text and that recipient, emoji and \
+capitals included.
 - For an email, put the subject line {name} would write in `subject`. For anything \
 else leave `subject` empty.
 - Put only the text itself in `body`, with the line breaks {name} would use. If {name} \
@@ -187,6 +195,8 @@ class TwinState:
     index: MemoryIndex
     snapshot: datetime | None
     interlocutors: list[str]
+    # The style fingerprint: how the person writes, counted in their own messages.
+    fingerprint: dict | None = None
 
     @property
     def name(self) -> str:
@@ -220,12 +230,58 @@ class TwinState:
         return SYSTEM.format(
             name=self.name,
             snapshot=snapshot,
+            measured=measured_block(self.fingerprint),
             rules=rules.format(name=self.name, snapshot=snapshot),
             **{
                 section: "\n".join(lines) or "(nothing known)"
                 for section, lines in sections.items()
             },
         )
+
+
+# How many people the measured numbers list: the ones written to most.
+MEASURED_PEOPLE = 12
+
+
+def _how_often(rate: float) -> str:
+    if rate <= 0:
+        return "never"
+    if rate < 0.05:
+        return "almost never"
+    if rate < 0.3:
+        return "sometimes"
+    if rate < 0.7:
+        return "often"
+    return "always" if rate >= 1 else "almost always"
+
+
+def _measured_line(label: str, row: dict) -> str:
+    return (
+        f"- {label}, {row['messages']} messages: about {row['words']:g} words a message; "
+        f"{row['burst']:g} messages in a row on average; "
+        f"emoji {_how_often(row['emoji'])} ({row['emoji']:.0%} of messages); "
+        f"Greek in Latin letters {_how_often(row['greeklish'])} ({row['greeklish']:.0%}); "
+        f"starts with a capital {_how_often(row['capitals'])} ({row['capitals']:.0%})."
+    )
+
+
+def measured_block(fingerprint: dict | None) -> str:
+    """The style fingerprint for the prompt: numbers, counted in the person's own messages.
+    A description in words says "short"; these say how short."""
+    if not fingerprint or not fingerprint.get("overall"):
+        return ""
+    labels = {"emails": "In emails", "groups": "In group chats"}
+    lines = [
+        _measured_line(labels.get(row["id"], f"To {row['name']} (id: {row['id']})"), row)
+        for row in fingerprint["people"][:MEASURED_PEOPLE]
+    ]
+    lines.append(_measured_line("Everyone together", fingerprint["overall"]))
+    return (
+        "## Measured in your own messages\n"
+        "Counted in the messages you really wrote, so they are exact. Keep to them.\n"
+        + "\n".join(lines)
+        + "\n\n"
+    )
 
 
 def load_state(
@@ -252,6 +308,7 @@ def load_state(
         index=index,
         snapshot=max((m.timestamp.replace(tzinfo=None) for m in train), default=None),
         interlocutors=[person.id for person in participants.people],
+        fingerprint=style.fingerprint(root),
     )
 
 

@@ -527,3 +527,17 @@ def test_twin_api_before_there_is_a_persona(root):
     assert client.get("/twin").json() == {"available": False}
     assert client.post("/chat", json={"message": "ela"}).json()["reason"] == "no_persona"
     assert client.post("/write", json={"task": "x"}).json()["reason"] == "no_persona"
+
+
+def test_prompt_holds_the_measured_style_for_each_person(root):
+    state = engine.load_state(root, None)
+
+    system = state.system_prompt()
+
+    assert "## Measured in your own messages" in system
+    friend = next(line for line in system.splitlines() if "(id: myrto)" in line)
+    assert "Greek in Latin letters always (100%)" in friend and "emoji never" in friend
+    mother = next(line for line in system.splitlines() if "(id: eleni)" in line)
+    assert "Greek in Latin letters never (0%)" in mother
+    assert "Everyone together" in system
+    assert engine.measured_block(None) == ""  # before the data is split, no numbers
