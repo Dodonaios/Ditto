@@ -3,7 +3,7 @@
 import openai
 from pydantic import BaseModel, ValidationError
 
-from . import LLMError
+from . import LLMError, ledger
 
 MAX_OUTPUT_TOKENS = 64000
 # A long footprint with a long answer can take minutes.
@@ -56,6 +56,14 @@ class OpenAILLM:
         except ValidationError as error:
             raise LLMError("The answer did not fit the expected schema.") from error
 
+        # What the call really used, whether or not its answer can be used.
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            ledger.record(
+                self.name,
+                getattr(usage, "input_tokens", 0) or 0,
+                getattr(usage, "output_tokens", 0) or 0,
+            )
         if response.status == "incomplete":
             reason = getattr(response.incomplete_details, "reason", None)
             if reason == "max_output_tokens":

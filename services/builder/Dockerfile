@@ -42,4 +42,5 @@ RUN pip install --no-cache-dir /app/shared/schema /app/shared/llm /app/services/
 
 # Reachable only inside the compose network: the web server forwards /api/build here.
 EXPOSE 8100
+RUN mkdir -p /ledger && chmod 1777 /ledger
 CMD ["uvicorn", "ditto_builder.app:app", "--host", "0.0.0.0", "--port", "8100"]
