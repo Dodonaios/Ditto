@@ -25,7 +25,7 @@ from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 from ditto_schema.psychometrics import load_profile
 
-from . import __version__, eval_jobs, lora_engine, pick, style
+from . import __version__, analytics, eval_jobs, lora_engine, pick, style
 from .engine import ChatRequest, StateCache, WriteRequest, answer, baseline, write
 from .memory import load_embedder
 
@@ -325,6 +325,48 @@ def _card(profile: str, root: Path, kind: str) -> dict:
             "persona": model is not None,
         },
     }
+
+
+@app.get("/analytics")
+def analytics_view() -> dict:
+    """Every twin that has been built, its personality in numbers side by side, and what
+    stands out across them. Counted from what was built; nothing is estimated here."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        entries = [(data_source(), data_root(), data_source())]
+    else:
+        entries = [(p, workspace.root(p), workspace.kind(p)) for p in all_profiles()]
+    twins = []
+    for profile, root, kind in entries:
+        card = _card(profile, root, kind)
+        if not card["progress"]["built"]:
+            continue
+        try:
+            state = (
+                twin_state()
+                if os.environ.get("DITTO_DATA_ROOT")
+                else _states.get(root, memory_dir(profile))
+            )
+        except (OSError, ValueError):
+            state = None
+        fingerprint = style.fingerprint(root)
+        twins.append(
+            {
+                "id": profile,
+                "kind": kind,
+                "name": card["name"] or card["label"],
+                "portrait": card["portrait"],
+                "mask": card["mask"],
+                "messages": card["messages"],
+                "sources": card["sources"],
+                "memories": len(state.index.memories) if state else None,
+                "corrections": len(state.corrections.all()) if state and state.corrections else 0,
+                "personality": analytics.personality(root),
+                "persona": analytics.persona_counts(root),
+                "style": fingerprint["overall"] if fingerprint else None,
+                "fidelity": card["fidelity"],
+            }
+        )
+    return {"twins": twins, "highlights": analytics.highlights(twins)}
 
 
 @app.get("/profiles")

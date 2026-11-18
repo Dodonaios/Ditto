@@ -735,3 +735,43 @@ def test_a_card_says_personality_and_fidelity_in_words(root, tmp_path):
     ]
     assert card["fidelity"] == {"engine": "twin", "wins": 9, "losses": 4, "ties": 3}
     assert card["deletable"] is False  # the synthetic persona is never deleted
+
+
+def test_what_stands_out_across_twins_rests_on_real_numbers():
+    from ditto_schema.psychometrics import TRAITS
+    from ditto_twin import analytics
+
+    def twin(name, level, words, wins, losses):
+        traits = [{"trait": t, "level": level} for t in TRAITS]
+        return {
+            "id": name,
+            "personality": {"traits": traits},
+            "style": {"words": words},
+            "fidelity": {"wins": wins, "losses": losses},
+        }
+
+    high, low = twin("a", "high", 9.0, 9, 4), twin("b", "low", 4.5, 3, 3)
+    empty = {"id": "c", "personality": None, "style": None, "fidelity": None}
+
+    found = analytics.highlights([high, low, empty])
+
+    assert found["most_different"] == {"twins": ["a", "b"], "distance": 2.0}
+    assert "most_alike" not in found  # one pair with known traits is not two
+    assert found["tersest"] == {"twin": "b", "words": 4.5}
+    assert found["most_faithful"] == {"twin": "a", "wins": 9, "losses": 4}
+    assert analytics.distance(high, empty) is None  # no profile: no distance
+
+
+def test_analytics_shows_each_built_twin_in_numbers(root):
+    from ditto_twin import app as twin_app
+
+    body = TestClient(twin_app.app).get("/analytics").json()
+
+    (twin,) = body["twins"]
+    assert twin["name"] == "Άρης Δελής" and twin["messages"] > 0
+    traits = {row["trait"]: row["level"] for row in twin["personality"]["traits"]}
+    assert traits["conscientiousness"] == "high" and traits["neuroticism"] == "unknown"
+    assert twin["persona"]["knowledge"] >= 1 and twin["style"]["words"] > 0
+    assert twin["memories"] > 0 and twin["corrections"] == 0
+    assert twin["fidelity"] is None  # no replay test yet
+    assert body["highlights"]["tersest"]["twin"] == twin["id"]

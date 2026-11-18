@@ -49,8 +49,7 @@ export type TraitRow = {
 };
 export type SituationRow = { situation: string; answer: string; certainty: Certainty; evidence: Excerpt[] };
 export type PsychometricsResponse =
-  | { available: false }
-  | { available: true; generated_by: string; traits: TraitRow[]; situations: SituationRow[] };
+  { available: false } | { available: true; generated_by: string; traits: TraitRow[]; situations: SituationRow[] };
 
 export type PersonaResponse =
   | { available: false }
@@ -91,7 +90,9 @@ export type FaceInfo =
 
 // The person cut out of their photo's background, where the face step made a mask.
 export const maskStyle = (mask: string | null): React.CSSProperties =>
-  mask ? { maskImage: `url(${mask})`, WebkitMaskImage: `url(${mask})`, maskSize: "cover", WebkitMaskSize: "cover" } : {};
+  mask
+    ? { maskImage: `url(${mask})`, WebkitMaskImage: `url(${mask})`, maskSize: "cover", WebkitMaskSize: "cover" }
+    : {};
 
 export type Why = {
   persona: { id: string; section: SectionKey; text: string }[];
@@ -199,10 +200,60 @@ const TRAIT_WORDS: Record<string, { name: string; masculine?: boolean }> = {
   neuroticism: { name: "νευρωτισμός", masculine: true },
 };
 
+// Analytics: each built twin's personality in numbers, and what stands out across them.
+export type AnalyticsTwin = {
+  id: string;
+  kind: DataSource;
+  name: string | null;
+  portrait: string | null;
+  mask: string | null;
+  messages: number;
+  sources: number;
+  memories: number | null;
+  corrections: number;
+  personality: {
+    traits: { trait: string; level: "low" | "medium" | "high" | "unknown"; certainty: Certainty; statement: string }[];
+    situations: { situation: string; answer: string }[];
+  } | null;
+  persona: {
+    knowledge: number;
+    style: number;
+    preferences: number;
+    decision_patterns: number;
+    moves: number;
+    topics: string[];
+  } | null;
+  style: StyleMeasures | null;
+  fidelity: { engine: string; wins: number; losses: number; ties: number } | null;
+};
+export type AnalyticsResponse = {
+  twins: AnalyticsTwin[];
+  highlights: {
+    most_different?: { twins: string[]; distance: number };
+    most_alike?: { twins: string[]; distance: number };
+    tersest?: { twin: string; words: number };
+    most_faithful?: { twin: string; wins: number; losses: number };
+  };
+};
+
+export const TRAIT_NAMES: Record<string, string> = {
+  openness: "Ανοιχτότητα",
+  conscientiousness: "Ευσυνειδησία",
+  extraversion: "Εξωστρέφεια",
+  agreeableness: "Προσήνεια",
+  neuroticism: "Νευρωτισμός",
+};
+export const LEVEL_NAMES: Record<string, string> = {
+  low: "χαμηλή",
+  medium: "μέτρια",
+  high: "υψηλή",
+  unknown: "άγνωστο",
+};
+export const CERTAINTY_NAMES: Record<string, string> = { low: "χαμηλή", medium: "μέτρια", high: "υψηλή" };
+
 export function traitPhrase(trait: string, level: "low" | "high"): string {
   const words = TRAIT_WORDS[trait] ?? { name: trait };
-  const adjective =
-    level === "high" ? (words.masculine ? "υψηλός" : "υψηλή") : words.masculine ? "χαμηλός" : "χαμηλή";
+  const adjective = level === "high" ? (words.masculine ? "υψηλός" : "υψηλή") : words.masculine ? "χαμηλός" : "χαμηλή";
   return `${adjective} ${words.name}`;
 }
 

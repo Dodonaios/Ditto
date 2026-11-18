@@ -40,7 +40,7 @@ Aris, the synthetic persona, comes ready and needs no key: Persona Model, psycho
 
 ## What you will see
 
-The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**.
+The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**, and at its foot to **Analytics**: each twin's personality in numbers, side by side (Big Five, "what they do when…", how they write, what was learned, how faithful it is), and what stands out across them.
 
 A twin opens on the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
