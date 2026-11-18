@@ -1,11 +1,12 @@
 """A blind judge: which of two answers is closer to what the person really wrote?
 
 The judge sees the conversation, the real reply and two candidate answers
-labelled A and B. It is not told which engine wrote which, and the order is
-shuffled for every case, so it cannot favour one by position or by name.
+labelled A and B. It is not told which engine wrote which. Every case is judged
+twice, with A and B swapped, so a judge that leans to one position cancels out,
+and the scores are the mean of the two readings. A case is a win only when the
+two readings do not point to different answers.
 """
 
-import random
 from collections.abc import Callable
 from itertools import combinations
 from typing import Literal
@@ -54,16 +55,18 @@ def _prompt(row: dict, first: list[str], second: list[str]) -> str:
     )
 
 
+# Each case is read twice: once as is, once with A and B swapped.
+ORDERS = 2
+
+
 def run(
     rows: list[dict],
     engines: list[str],
     llm: LLM,
-    seed: int = 0,
     on_step: Callable[[], None] | None = None,
 ) -> dict:
-    """Judge every pair of engines on every case. Adds the verdicts to the rows.
-    on_step is called after each verdict, for a progress bar."""
-    shuffle = random.Random(seed)
+    """Judge every pair of engines on every case, in both orders. Adds the verdicts to
+    the rows. on_step is called after each case, for a progress bar."""
     totals = {name: {"meaning": 0, "style": 0, "judged": 0, "wins": 0} for name in engines}
     pairs: dict[str, dict[str, int]] = {}
 
@@ -72,35 +75,44 @@ def run(
         for row in rows:
             if on_step is not None and row is not rows[0]:
                 on_step()
-            flipped = shuffle.random() < 0.5
-            first, second = (right, left) if flipped else (left, right)
-            try:
-                verdict = llm.structured(
-                    SYSTEM,
-                    _prompt(row, row["answers"][first], row["answers"][second]),
-                    Verdict,
-                    effort="low",
-                )
-            except Exception:  # noqa: BLE001  (one failed verdict must not stop the run)
+            votes = {left: 0, right: 0}
+            readings = 0
+            for first, second in ((left, right), (right, left)):
+                try:
+                    verdict = llm.structured(
+                        SYSTEM,
+                        _prompt(row, row["answers"][first], row["answers"][second]),
+                        Verdict,
+                        effort="low",
+                    )
+                except Exception:  # noqa: BLE001  (one failed verdict must not stop the run)
+                    continue
+                readings += 1
+                if verdict.closer != "tie":
+                    votes[first if verdict.closer == "A" else second] += 1
+                for name, meaning, style in (
+                    (first, verdict.meaning_a, verdict.style_a),
+                    (second, verdict.meaning_b, verdict.style_b),
+                ):
+                    totals[name]["meaning"] += min(5, max(1, meaning))
+                    totals[name]["style"] += min(5, max(1, style))
+                    totals[name]["judged"] += 1
+            if readings == 0:
                 tally["failed"] += 1
                 continue
-            winner = {"A": first, "B": second, "tie": "tie"}[verdict.closer]
-            tally[winner] += 1
-            if winner != "tie":
+            if votes[left] == votes[right]:
+                winner = "tie"  # the two readings disagree, or both call it even
+            else:
+                winner = left if votes[left] > votes[right] else right
                 totals[winner]["wins"] += 1
-            for name, meaning, style in (
-                (first, verdict.meaning_a, verdict.style_a),
-                (second, verdict.meaning_b, verdict.style_b),
-            ):
-                totals[name]["meaning"] += min(5, max(1, meaning))
-                totals[name]["style"] += min(5, max(1, style))
-                totals[name]["judged"] += 1
+            tally[winner] += 1
             row.setdefault("verdicts", {})[f"{left} vs {right}"] = winner
         if on_step is not None and rows:
             on_step()
 
     return {
         "by": llm.name,
+        "orders": ORDERS,
         "pairs": pairs,
         "engines": {
             name: {

@@ -151,7 +151,7 @@ def test_replay_scores_each_engine_and_the_judge_is_blind(root):
     assert report["judge"]["engines"]["wordy"]["style"] == 2.0
     # Blind: the judge is never told which engine wrote which answer, and the order varies.
     judged = [prompt for _system, prompt in llm.calls if "Candidate A:" in prompt]
-    assert len(judged) == 8 and not any("perfect" in p or "wordy" in p for p in judged)
+    assert len(judged) == 16 and not any("perfect" in p or "wordy" in p for p in judged)
     first_is_real = [
         p.split("Candidate A:\n")[1].split("\n\nCandidate B:")[0]
         == p.split("The real reply:\n")[1].split("\n\nCandidate A:")[0]
@@ -162,6 +162,23 @@ def test_replay_scores_each_engine_and_the_judge_is_blind(root):
     saved = json.loads((root / "eval" / "replay_report.json").read_text(encoding="utf-8"))
     assert saved["rows"][0]["answers"]["perfect"] == saved["rows"][0]["reference"]
     assert saved["rows"][0]["verdicts"] == {"perfect vs wordy": "perfect"}
+
+
+def test_a_judge_that_leans_to_one_position_calls_it_even(root):
+    class LeansToA(FakeLLM):
+        def structured(self, system, prompt, schema, effort="high"):
+            if schema is judge.Verdict:
+                return judge.Verdict(meaning_a=4, style_a=4, meaning_b=2, style_b=2, closer="A")
+            return super().structured(system, prompt, schema, effort)
+
+    engines = {"one": lambda case: ["a"], "two": lambda case: ["b"]}
+
+    report = replay.run(root, engines, judge_llm=LeansToA(), limit=3)
+
+    # Each case is read with A and B swapped: a judge that always says "A" picks no winner.
+    assert report["judge"]["pairs"]["one vs two"] == {"one": 0, "two": 0, "tie": 3, "failed": 0}
+    assert report["judge"]["engines"]["one"] == {"meaning": 3.0, "style": 3.0, "wins": 0}
+    assert report["judge"]["orders"] == 2
 
 
 def test_a_failing_engine_does_not_stop_the_run(root):
@@ -369,7 +386,7 @@ def test_estimate_counts_the_calls_before_anything_runs(root, monkeypatch):
     found = replay.estimate(root, state, "openai:gpt-6-luna", judge=True, limit=4)
     assert found["cases"] == 4 and found["all_cases"] > 4 and found["split"]
     assert found["engines"] == ["twin", "baseline"]
-    assert found["calls"] == 4 * 2 + 4  # two engines, then one verdict per case
+    assert found["calls"] == 4 * 2 + 4 * 2  # two engines, then a verdict per case per order
     assert found["usd"] > 0
     assert replay.estimate(root, state, None, judge=False, limit=4)["calls"] == 8
     assert llm.calls == []  # an estimate asks no model anything
@@ -377,7 +394,7 @@ def test_estimate_counts_the_calls_before_anything_runs(root, monkeypatch):
     monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://127.0.0.1:9/v1")
     found = replay.estimate(root, state, None, judge=True, limit=4)
     assert found["engines"] == ["twin", "baseline", "lora", "both"]
-    assert found["calls"] == 4 * 3 + 4 * 6  # the LoRA runs on the GPU; six pairs to judge
+    assert found["calls"] == 4 * 3 + 4 * 6 * 2  # the LoRA runs on the GPU; six pairs, two orders
     assert found["usd"] is None  # no price without a known model
 
 

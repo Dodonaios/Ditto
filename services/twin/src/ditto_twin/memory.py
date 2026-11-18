@@ -177,16 +177,24 @@ def _zscores(scores: np.ndarray) -> np.ndarray:
     return (scores - scores.mean()) / spread if spread > 1e-9 else np.zeros_like(scores)
 
 
+def _all_lines(memory: Memory) -> str:
+    return "\n".join(line.text for line in memory.lines)
+
+
 class MemoryIndex:
     def __init__(
         self,
         memories: list[Memory],
         embedder: Embedder | None = None,
         cache_dir: Path | None = None,
+        match_search_text: bool = False,
     ) -> None:
         self.memories = memories
         self.embedder = embedder
-        self._grams = [_trigrams("\n".join(line.text for line in m.lines)) for m in memories]
+        # Words are matched on every line, or only on the search text when it is chosen apart.
+        self._grams = [
+            _trigrams(m.search_text if match_search_text else _all_lines(m)) for m in memories
+        ]
         self._document_frequency: Counter = Counter(g for grams in self._grams for g in grams)
         self._vectors = self._embed_all(cache_dir) if embedder and memories else None
 

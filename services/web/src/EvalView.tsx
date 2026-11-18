@@ -21,6 +21,7 @@ type EvalResponse =
       engines: Record<string, { measures: Measures; failed: number }>;
       judge: null | {
         by: string;
+        orders?: number;
         pairs: Record<string, Record<string, number>>;
         engines: Record<string, { meaning: number | null; style: number | null; wins: number }>;
       };
@@ -343,7 +344,9 @@ export function EvalView() {
         {report.judge ? (
           <p className="hint" style={{ margin: "14px 0 0" }}>
             Τυφλός κριτής ({report.judge.by}): βλέπει την πραγματική απάντηση και δύο υποψήφιες, χωρίς να ξέρει ποια
-            μηχανή έγραψε ποια.{" "}
+            μηχανή έγραψε ποια.
+            {report.judge.orders === 2 &&
+              " Κρίνει κάθε περίπτωση δύο φορές, με αντίστροφη σειρά, και νίκη μετράει μόνο όταν οι δύο κρίσεις δεν διαφωνούν."}{" "}
             {Object.entries(report.judge.pairs).map(([pair, tally]) => (
               <span key={pair}>
                 {pair}:{" "}

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from ditto_llm import LLM
 
 from . import lora_engine
-from .engine import ChatRequest, TwinState, build_prompt, explain
+from .engine import ChatRequest, TwinState, build_prompt, explain, reply_examples
 
 PROPOSALS = 3
 
@@ -54,14 +54,18 @@ def name(llm: LLM) -> str:
 
 
 def build_pick_prompt(
-    state: TwinState, request: ChatRequest, memories: list, proposals: list[list[str]]
+    state: TwinState,
+    request: ChatRequest,
+    memories: list,
+    proposals: list[list[str]],
+    past_replies: list | None = None,
 ) -> str:
     """The usual prompt of a turn, with the answers to choose from instead of a request to write."""
     shown = "\n\n".join(
         f"Answer {number}:\n" + "\n".join(f"  {message}" for message in burst)
         for number, burst in enumerate(proposals, start=1)
     )
-    turn = build_prompt(state, request, memories).rsplit("\n\nAnswer now as ", 1)[0]
+    turn = build_prompt(state, request, memories, past_replies).rsplit("\n\nAnswer now as ", 1)[0]
     return f"{turn}\n\nThe answers you might send:\n\n{shown}\n\nChoose now, as {state.name}."
 
 
@@ -70,6 +74,7 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
     proposals = lora_engine.proposals(state, request, PROPOSALS)
     recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
     memories = state.index.search(" ".join([*recent, request.message]))
+    shown = reply_examples(state, request)
     if len(proposals) == 1:
         # Nothing to choose between: no call, and no reasons to show.
         chosen, reason, persona_used, memories_used = 0, "", [], []
@@ -77,7 +82,7 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
         effort = os.environ.get("TWIN_PICK_EFFORT", "").strip() or "low"
         result = llm.structured(
             state.system_prompt(PICK_RULES),
-            build_pick_prompt(state, request, memories, proposals),
+            build_pick_prompt(state, request, memories, proposals, shown),
             Pick,
             effort=effort,
         )
@@ -87,7 +92,7 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
             result.persona_used,
             result.memories_used,
         )
-    why = explain(state, persona_used, memories_used, memories)
+    why = explain(state, persona_used, memories_used, memories + shown)
     why["pick"] = {"proposals": proposals, "chosen": chosen, "reason": reason}
     return {
         "available": True,

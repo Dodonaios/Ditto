@@ -425,9 +425,13 @@ def face() -> dict:
     if not mesh.is_file() or not (data_root() / "face" / "portrait.jpg").is_file():
         return {"available": False}
     points = json.loads(mesh.read_text(encoding="utf-8"))
-    found = {"available": True, "portrait": "/api/face/portrait.jpg", **points}
+    # Each twin's picture has its own address: the same one for all would let the browser
+    # show the last twin's face after a switch.
+    shown = _profile()
+    query = f"?profile={shown}" if shown else ""
+    found = {"available": True, "portrait": f"/api/face/portrait.jpg{query}", **points}
     if (data_root() / "face" / "portrait_mask.png").is_file():
-        found["mask"] = "/api/face/portrait_mask.png"
+        found["mask"] = f"/api/face/portrait_mask.png{query}"
     return found
 
 
