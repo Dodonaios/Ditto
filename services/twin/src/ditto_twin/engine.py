@@ -198,6 +198,9 @@ class TwinState:
     index: MemoryIndex
     snapshot: datetime | None
     interlocutors: list[str]
+    # Where each person talks with the subject (whatsapp, email, ...), so the page can offer
+    # chat contacts in the chat and email contacts for emails.
+    sources: dict[str, list[str]]
     # The style fingerprint: how the person writes, counted in their own messages.
     fingerprint: dict | None = None
     # The person's own past replies, with the message each one answers.
@@ -304,6 +307,10 @@ def load_state(
     messages = list(read_messages(root / "normalized"))
     train = [m for m in messages if split.in_train(m.conversation_id, m.sequence)]
     memory_dir = memory_dir or root / "memory"
+    sources: dict[str, set[str]] = {}
+    for conversation in conversations:
+        for person in conversation.participants:
+            sources.setdefault(person, set()).add(conversation.source)
     index = MemoryIndex(
         build_memories(conversations, messages, split),
         embedder,
@@ -325,6 +332,7 @@ def load_state(
         index=index,
         snapshot=max((m.timestamp.replace(tzinfo=None) for m in train), default=None),
         interlocutors=[person.id for person in participants.people],
+        sources={person: sorted(found) for person, found in sources.items()},
         fingerprint=style.fingerprint(root),
         replies=replies,
     )

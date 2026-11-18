@@ -36,6 +36,8 @@ type StepView = {
   report: Record<string, any>;
   error: string | null;
   seconds: number | null;
+  // Calls to the LLM done, out of how many: only the analysis reports it.
+  progress: { done: number; total: number } | null;
 };
 
 type Status = { running: boolean; steps: StepView[] };
@@ -70,10 +72,10 @@ const RAW_LABELS: Record<string, string> = {
 
 const KIND_LABELS: Record<string, string> = {
   auto: "Αυτόματα",
-  whatsapp: "WhatsApp (.txt ή .zip)",
-  email: "Email (.mbox ή Takeout .zip)",
-  instagram: "Instagram (.zip)",
-  facebook: "Facebook (.zip)",
+  whatsapp: "WhatsApp (.txt, .zip ή .rar)",
+  email: "Email (.mbox ή Takeout .zip/.rar)",
+  instagram: "Instagram (.zip ή .rar)",
+  facebook: "Facebook (.zip ή .rar)",
   documents: "Έγγραφα",
   notes: "Σημειώσεις",
 };
@@ -90,10 +92,12 @@ const STATE_MARKS: Record<StepView["state"], string> = {
 const UPLOAD_REASONS: Record<string, string> = {
   "unknown file type": "δεν αναγνωρίστηκε τι είδους αρχείο είναι",
   "this file does not fit that kind": "δεν ταιριάζει στο είδος που διάλεξες",
-  "unsafe path": "το zip έχει αρχεία με ύποπτες διαδρομές",
-  "too many files in the zip": "το zip έχει πάρα πολλά αρχεία",
-  "the zip unpacks to too much data": "το zip ανοίγει σε πάρα πολλά δεδομένα",
-  "this is a RAR, not a zip": "είναι RAR, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
+  "unsafe path": "το zip/rar έχει αρχεία με ύποπτες διαδρομές",
+  "too many files in the zip": "το zip/rar έχει πάρα πολλά αρχεία",
+  "the zip unpacks to too much data": "το zip/rar ανοίγει σε πάρα πολλά δεδομένα",
+  "the rar needs a password": "το rar έχει κωδικό",
+  "no tool to open rar files": "λείπει το εργαλείο που ανοίγει .rar (bsdtar, unrar ή 7z)",
+  "the rar could not be read": "το rar δεν διαβάστηκε (χαλασμένο ή χωρισμένο σε κομμάτια)",
   "this is a 7z, not a zip": "είναι 7z, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
   "not a valid zip": "δεν είναι έγκυρο zip: ίσως δεν είχε τελειώσει η συμπίεση, ή χάλασε",
 };
@@ -158,6 +162,71 @@ function Steps({ status }: { status: Status | null }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+// How long one call to the LLM is taken to last until the first one has finished.
+const FIRST_CALL_SECONDS = 90;
+
+// The analysis as a bar: the real calls finished, out of all of them, and within the current
+// call a guess from the time that creeps towards the next mark without reaching it.
+function AnalysisProgress({ step }: { step: StepView | undefined }) {
+  const [now, setNow] = useState(() => Date.now());
+  // When the current call began, and how long a call takes as far as we know.
+  const call = useRef({ done: -1, at: Date.now(), seconds: FIRST_CALL_SECONDS });
+  const running = step?.state === "pending" || step?.state === "running";
+  const done = step?.progress?.done ?? 0;
+  const total = step?.progress?.total ?? 0;
+
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  // A call has finished: the next one is taken to last as long as the last ones did.
+  useEffect(() => {
+    const at = Date.now();
+    const last = call.current;
+    const seconds =
+      last.done >= 0 && done > last.done ? (at - last.at) / 1000 / (done - last.done) : last.seconds;
+    call.current = { done, at, seconds: Math.max(seconds, 1) };
+  }, [done]);
+
+  if (!step) return null;
+  let fraction = 0;
+  if (step.state === "done") fraction = 1;
+  else if (total > 0) {
+    const elapsed = Math.max(0, (now - call.current.at) / 1000);
+    const within = running ? 0.95 * (1 - Math.exp(-elapsed / call.current.seconds)) : 0;
+    fraction = Math.min(1, (done + within) / total);
+  }
+  const percent = Math.round(fraction * 100);
+  const label =
+    step.state === "done"
+      ? "Ολοκληρώθηκε"
+      : step.state === "failed"
+        ? "Σταμάτησε"
+        : total > 0
+          ? `Κλήση ${Math.min(done + 1, total)} από ${total}`
+          : "Ξεκινά…";
+  return (
+    <div className={`progress ${step.state}`}>
+      <div
+        className="progress-bar"
+        role="progressbar"
+        aria-label="Πρόοδος ανάλυσης"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <div className="progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+      <div className="progress-label">
+        <span>{label}</span>
+        <span>{percent}%</span>
+      </div>
+    </div>
   );
 }
 
@@ -239,7 +308,7 @@ function DataScreen({
             }}
             onClick={() => picker.current?.click()}
           >
-            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip"}</div>
+            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία, zip ή rar"}</div>
             <div className="hint" style={{ margin: 0 }}>
               ή πάτα για να τα διαλέξεις
             </div>
@@ -498,6 +567,7 @@ function BuildScreen({ info, next }: { info: BuildInfo; next: () => void }) {
           >
             {estimate.usd !== null ? `Ξεκίνα την ανάλυση (~${estimate.usd.toFixed(3)} $)` : "Ξεκίνα την ανάλυση"}
           </button>
+          {analysis && <AnalysisProgress step={analysis.steps.find((step) => step.name === "analyze")} />}
           <Steps status={analysis} />
         </div>
       )}

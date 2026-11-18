@@ -180,7 +180,7 @@ What has and has not been verified, as of 17 November 2026:
 
 ## With your own data
 
-**From the page, with no setup:** on the twins screen, open **"Το δικό μου twin"** ("my own twin") or make one with **"Νέο twin"** ("new twin"). In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you delete it. You move from one twin to another without a restart.
+**From the page, with no setup:** on the twins screen, open **"Το δικό μου twin"** ("my own twin") or make one with **"Νέο twin"** ("new twin"). In step 0, drop all the exports together as you downloaded them: a WhatsApp zip, a Gmail `.mbox`, an Instagram or Facebook zip, documents. It also takes a `.rar`, as WinRAR makes them, even when it is named `.zip`. The page works out what each one is. Then choose who you are and who has consented, and press "Build". The data stays on this computer in a Docker volume outside the repository (`own-data`) until you delete it. You move from one twin to another without a restart.
 
 **With your own folder (`DATA_DIR`), from the command line:**
 

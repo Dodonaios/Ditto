@@ -139,10 +139,13 @@ def test_large_footprint_is_analyzed_in_parts_and_merged(root, monkeypatch):
         analyzer.Corpus, "batches", lambda self, max_chars=5_000: _batches(self, max_chars)
     )
 
-    persona = analyzer.analyze(corpus, llm)
+    seen: list[tuple[int, int]] = []
+    persona = analyzer.analyze(corpus, llm, lambda done, total: seen.append((done, total)))
 
     assert len(llm.prompts) == parts + 1  # one per part, then the merge
     assert persona.knowledge
+    # The progress the page shows: nothing done yet, then each part, then the merge.
+    assert seen == [(done, parts + 1) for done in range(parts + 2)]
 
 
 _batches = analyzer.Corpus.batches

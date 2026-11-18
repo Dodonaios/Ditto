@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  CHAT_SOURCES,
   type ChatResponse,
+  type Interlocutor,
   MESSAGE_BREAK,
   SECTION_LABELS,
   SOURCE_LABELS,
@@ -33,6 +35,16 @@ type EngineKey = "llm" | "lora" | "both";
 
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
 type Bubble = { role: "them" | "twin"; text: string; answer?: number };
+
+// What chat and decision each keep while the other one is on screen.
+type Thread = { bubbles: Bubble[]; whys: (Why | null)[]; selected: number | null };
+
+// Who can be picked: chat contacts in the chat, the decision and a message; email contacts
+// only for an email.
+function contactsFor(people: Interlocutor[], mode: Mode, kind: Kind): Interlocutor[] {
+  const wanted = mode === "write" && kind === "email" ? ["email"] : CHAT_SOURCES;
+  return people.filter((person) => person.sources.some((source) => wanted.includes(source)));
+}
 
 const REASONS: Record<string, string> = {
   no_llm_key: "Το twin χρειάζεται κλειδί LLM για να απαντήσει: βάλε το LLM_API_KEY στο .env και ξανασήκωσε το project.",
@@ -204,14 +216,16 @@ export function Twin({
   portrait: string | null;
   mask: string | null;
 }) {
-  // Who the twin is talking to: the first person it knows, to start with; "" is someone unknown,
-  // a choice of its own that nothing replaces.
+  // Who the twin is talking to: the first person it knows from a chat, to start with; "" is
+  // someone unknown, a choice of its own that nothing replaces.
   const [interlocutor, setInterlocutor] = useState<string>(() =>
-    info.available && info.interlocutors.length > 0 ? info.interlocutors[0].id : "",
+    info.available ? (contactsFor(info.interlocutors, "chat", "email")[0]?.id ?? "") : "",
   );
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [whys, setWhys] = useState<(Why | null)[]>([]);
+  // The conversation of chat or decision while the other one is on screen.
+  const [shelved, setShelved] = useState<Partial<Record<Mode, Thread>>>({});
   // With a LoRA server and an LLM key, the twin answers with both: the LoRA proposes, the LLM picks.
   const [engine, setEngine] = useState<EngineKey>(() =>
     info.available && info.lora && info.can_answer ? "both" : "llm",
@@ -327,14 +341,38 @@ export function Twin({
     setWhys([]);
     setSelected(null);
     setProblem(null);
+    setShelved({});
   }
 
-  // Into or out of write mode the screen changes: start again. Chat and decision share it.
+  // The person chosen stays if they are in the list of what comes next; otherwise the first one
+  // there. Someone unknown is in every list.
+  function keepContact(nextMode: Mode, nextKind: Kind) {
+    if (!info.available || interlocutor === "") return;
+    const list = contactsFor(info.interlocutors, nextMode, nextKind);
+    if (!list.some((person) => person.id === interlocutor)) setInterlocutor(list[0]?.id ?? "");
+  }
+
+  // Into or out of write mode the screen changes: start again. Chat and decision each keep
+  // their own conversation, found again on coming back to it.
   function changeMode(next: Mode) {
-    if ((next === "write") !== (mode === "write")) reset(() => setMode(next));
-    else setMode(next);
+    if (next === mode) return;
+    if ((next === "write") !== (mode === "write")) {
+      keepContact(next, kind);
+      reset(() => setMode(next));
+      return;
+    }
+    // While the twin is answering, its answer belongs to the conversation on screen.
+    if (busy) return;
+    const back = shelved[next];
+    setShelved((all) => ({ ...all, [mode]: { bubbles, whys, selected } }));
+    setBubbles(back?.bubbles ?? []);
+    setWhys(back?.whys ?? []);
+    setSelected(back?.selected ?? null);
+    setProblem(null);
+    setMode(next);
   }
 
+  const contacts = contactsFor(info.interlocutors, mode, kind);
   const them = info.interlocutors.find((person) => person.id === interlocutor);
   const nameOf = (id: string | null) =>
     info.interlocutors.find((person) => person.id === id)?.name ?? "κάποιον άγνωστο";
@@ -367,7 +405,7 @@ export function Twin({
                   onChange={(event) => reset(() => setInterlocutor(event.target.value))}
                   aria-label="Ποιος συνομιλητής είσαι"
                 >
-                  {info.interlocutors.map((person) => (
+                  {contacts.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.name}
                     </option>
@@ -395,11 +433,16 @@ export function Twin({
               </div>
             )}
             <div className="mode" role="group" aria-label="Λειτουργία">
-              <button className={mode === "chat" ? "active" : ""} onClick={() => changeMode("chat")}>
+              <button
+                className={mode === "chat" ? "active" : ""}
+                disabled={busy && mode === "decision"}
+                onClick={() => changeMode("chat")}
+              >
                 Chat
               </button>
               <button
                 className={mode === "decision" ? "active" : ""}
+                disabled={busy && mode === "chat"}
                 onClick={() => changeMode("decision")}
               >
                 Απόφαση
@@ -413,7 +456,14 @@ export function Twin({
               <div className="kinds-row">
                 <div className="mode" role="group" aria-label="Τι να γράψει">
                   {(Object.keys(KIND_LABELS) as Kind[]).map((key) => (
-                    <button key={key} className={kind === key ? "active" : ""} onClick={() => setKind(key)}>
+                    <button
+                      key={key}
+                      className={kind === key ? "active" : ""}
+                      onClick={() => {
+                        keepContact(mode, key);
+                        setKind(key);
+                      }}
+                    >
                       {KIND_LABELS[key]}
                     </button>
                   ))}

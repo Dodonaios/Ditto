@@ -7,8 +7,10 @@ it is skipped, as it would be on a machine without them.
 import io
 import json
 import re
+import struct
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -185,7 +187,8 @@ def test_a_file_named_zip_that_is_not_one_is_a_cross_not_an_error(client, tmp_pa
 
     assert body.status_code == 200
     results = {row["name"]: row for row in body.json()["results"]}
-    assert results["photos.zip"]["reason"] == "this is a RAR, not a zip"
+    # A RAR is read as one whatever its name; this one is damaged.
+    assert results["photos.zip"]["reason"] == "the rar could not be read"
     assert not results["photos.zip"]["ok"]
     assert results["half.zip"]["reason"] == "not a valid zip"
     assert results["chat.txt"]["ok"]  # the other files go in as usual
@@ -210,6 +213,65 @@ def test_a_whatsapp_zip_keeps_the_chat_not_the_media(tmp_path):
 
     assert result == {"kind": "whatsapp", "files": 1, "dropped": 2}
     assert (tmp_path / "raw" / "whatsapp" / "WhatsApp Chat - Νίκος" / "_chat.txt").is_file()
+
+
+def rarred(path: Path, entries: dict[str, bytes]) -> Path:
+    """A RAR 4 archive with its files stored, not compressed: rarfile reads it with no tool."""
+
+    def block(kind: int, flags: int, body: bytes) -> bytes:
+        header = struct.pack("<BHH", kind, flags, 7 + len(body)) + body
+        return struct.pack("<H", zlib.crc32(header) & 0xFFFF) + header
+
+    when = (46 << 25) | (3 << 21) | (12 << 16) | (21 << 11) | (4 << 5)  # 12/03/2026 21:04
+    out = b"Rar!\x1a\x07\x00" + block(0x73, 0, bytes(6))
+    for name, data in entries.items():
+        encoded = name.encode()
+        size, crc = len(data), zlib.crc32(data)
+        fields = struct.pack("<LLBLLBBHL", size, size, 2, crc, when, 20, 0x30, len(encoded), 0x20)
+        out += block(0x74, 0x8000, fields + encoded) + data
+    out += block(0x7B, 0, b"")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(out)
+    return path
+
+
+def test_a_whatsapp_rar_keeps_the_chat_not_the_media(tmp_path):
+    archive = rarred(
+        tmp_path / "in" / "WhatsApp Chat - Νίκος.rar",
+        {"_chat.txt": WHATSAPP_CHAT.encode(), "IMG-001.jpg": b"photo", "PTT-002.opus": b"voice"},
+    )
+
+    result = uploads.place(archive, "WhatsApp Chat - Νίκος.rar", "auto", tmp_path / "raw")
+
+    assert result == {"kind": "whatsapp", "files": 1, "dropped": 2}
+    chat = tmp_path / "raw" / "whatsapp" / "WhatsApp Chat - Νίκος" / "_chat.txt"
+    assert chat.read_text(encoding="utf-8") == WHATSAPP_CHAT
+
+
+def test_a_rar_named_zip_is_read_as_a_rar(tmp_path):
+    archive = rarred(tmp_path / "in" / "chats.zip", {"_chat.txt": WHATSAPP_CHAT.encode()})
+
+    result = uploads.place(archive, "chats.zip", "auto", tmp_path / "raw")
+
+    assert result == {"kind": "whatsapp", "files": 1, "dropped": 0}
+    assert (tmp_path / "raw" / "whatsapp" / "chats" / "_chat.txt").is_file()
+
+
+def test_a_rar_cannot_write_outside_its_folder(tmp_path):
+    archive = rarred(tmp_path / "in" / "evil.rar", {"../../escaped.txt": WHATSAPP_CHAT.encode()})
+
+    with pytest.raises(uploads.UploadError, match="unsafe path"):
+        uploads.place(archive, "evil.rar", "whatsapp", tmp_path / "raw")
+    assert not (tmp_path / "escaped.txt").exists()
+
+
+def test_a_broken_rar_is_refused(tmp_path):
+    archive = tmp_path / "in" / "broken.rar"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"not a rar at all")
+
+    with pytest.raises(uploads.UploadError, match="the rar could not be read"):
+        uploads.place(archive, "broken.rar", "auto", tmp_path / "raw")
 
 
 # --- Cost ---------------------------------------------------------------------
@@ -279,6 +341,7 @@ def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
     client.post("/analyze")
     analysis = finished(client)["steps"][0]
     assert analysis["state"] == "done" and analysis["report"]["model"] == "fake:test"
+    assert analysis["progress"] == {"done": 1, "total": 1}  # the page's progress bar
     snapshot = json.loads((work / "analysis" / "mind_snapshot.json").read_text(encoding="utf-8"))
     assert snapshot["knowledge"]
 
