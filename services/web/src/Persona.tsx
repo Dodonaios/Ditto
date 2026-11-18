@@ -49,8 +49,7 @@ function Evidence({ excerpts }: { excerpts: Excerpt[] }) {
           <div className="excerpt" key={excerpt.id}>
             <div className="excerpt-meta">
               {SOURCE_LABELS[excerpt.source] ?? excerpt.source}
-              {excerpt.title ? ` · ${excerpt.title}` : ""} · {excerpt.timestamp.slice(0, 10)} ·{" "}
-              {excerpt.author ?? "—"}
+              {excerpt.title ? ` · ${excerpt.title}` : ""} · {excerpt.timestamp.slice(0, 10)} · {excerpt.author ?? "—"}
             </div>
             <span className={`bubble ${excerpt.is_subject ? "subject" : "other"}`}>{excerpt.text}</span>
           </div>
@@ -60,8 +59,13 @@ function Evidence({ excerpts }: { excerpts: Excerpt[] }) {
   );
 }
 
+// The analysis marks what the person does again and again in a reply with "Move:".
+const MOVE = /^move:\s*/i;
+
 function ItemCard({ item }: { item: PersonaItem }) {
-  const label = item.topic ?? (item.audience ? AUDIENCES[item.audience] ?? `προς ${item.audience}` : null);
+  const label = item.topic ?? (item.audience ? (AUDIENCES[item.audience] ?? `προς ${item.audience}`) : null);
+  const habits = (item.markers ?? []).filter((marker) => !MOVE.test(marker));
+  const moves = (item.markers ?? []).filter((marker) => MOVE.test(marker)).map((marker) => marker.replace(MOVE, ""));
   return (
     <div className="card">
       {label && <span className={`tag ${item.audience ? "accent" : ""}`}>{label}</span>}
@@ -69,12 +73,22 @@ function ItemCard({ item }: { item: PersonaItem }) {
         {item.pattern ?? item.statement ?? item.summary}
       </p>
       {item.when && <p className="item-sub">Πότε: {item.when}</p>}
-      {item.markers && item.markers.length > 0 && (
+      {habits.length > 0 && (
         <ul className="markers">
-          {item.markers.map((marker) => (
+          {habits.map((marker) => (
             <li key={marker}>{marker}</li>
           ))}
         </ul>
+      )}
+      {moves.length > 0 && (
+        <>
+          <div className="why-label">Τι κάνει συνήθως όταν απαντά</div>
+          <ul className="markers">
+            {moves.map((move) => (
+              <li key={move}>{move}</li>
+            ))}
+          </ul>
+        </>
       )}
       <Evidence excerpts={item.evidence} />
     </div>
@@ -107,8 +121,8 @@ export function Persona() {
     <>
       <h2>Τι έμαθε για τον άνθρωπο</h2>
       <p className="hint">
-        Από {persona.messages_analyzed} μηνύματα, μόνο από το κομμάτι εκμάθησης, με το {persona.generated_by}.
-        Κάθε εύρημα δείχνει τα μηνύματα που το στηρίζουν· ό,τι δεν έχει απόδειξη πετιέται.
+        Από {persona.messages_analyzed} μηνύματα, μόνο από το κομμάτι εκμάθησης, με το {persona.generated_by}. Κάθε
+        εύρημα δείχνει τα μηνύματα που το στηρίζουν· ό,τι δεν έχει απόδειξη πετιέται.
       </p>
       <div className="tabs">
         {SECTIONS.map((item) => {

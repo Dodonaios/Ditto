@@ -47,7 +47,11 @@ one profile with audience "everyone" for what stays constant. Also add a profile
 for emails and one for documents or notes if their style differs, with audience \
 "emails" or "notes". Markers are concrete, observable habits: script (for example \
 Greek in Latin letters), case, punctuation, message length, bursts of short \
-messages, recurring words, emoji, humour.
+messages, recurring words, emoji, humour. Also list, each as its own marker that \
+starts with "Move:", what the subject does again and again in a reply to this \
+audience: for example "Move: closes with a short instruction", "Move: answers thanks \
+by brushing it off", "Move: answers teasing with one dry line". Only moves seen in \
+more than one reply.
 
 preferences: what the subject likes, dislikes, values, avoids or insists on.
 
