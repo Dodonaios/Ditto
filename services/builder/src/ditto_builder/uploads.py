@@ -13,6 +13,7 @@ links, and limits on how much may come out of them.
 import re
 import shutil
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 
 import rarfile
@@ -204,6 +205,78 @@ def place(upload: Path, name: str, kind: str, raw: Path) -> dict:
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(upload), destination)
     return {"kind": kind, "files": 1, "dropped": 0}
+
+
+def listing(raw: Path) -> list[dict]:
+    """What was uploaded, one row per upload: a file, or the folder a zip was unpacked into.
+    Names, sizes and dates, for the person to see and delete on their own computer; never what
+    is inside the files."""
+    rows = []
+    for kind, folder in FOLDERS.items():
+        base = raw / folder
+        if not base.is_dir():
+            continue
+        for entry in sorted(base.iterdir()):
+            files = [entry] if entry.is_file() else [f for f in entry.rglob("*") if f.is_file()]
+            if not files:
+                continue
+            stats = [f.stat() for f in files]
+            rows.append(
+                {
+                    "kind": kind,
+                    "name": entry.name,
+                    "files": len(files),
+                    "bytes": sum(stat.st_size for stat in stats),
+                    "modified": datetime.fromtimestamp(
+                        max(stat.st_mtime for stat in stats), UTC
+                    ).isoformat(timespec="seconds"),
+                }
+            )
+    rows.sort(key=lambda row: row["modified"], reverse=True)
+    return rows
+
+
+def remove(raw: Path, kind: str, name: str) -> None:
+    """Delete one upload: a file, or the folder a zip was unpacked into. Only directly inside
+    the folder of its kind, never anywhere else."""
+    if kind not in FOLDERS:
+        raise UploadError("unknown kind")
+    if not name or name != safe_name(name) or name in (".", ".."):
+        raise UploadError("unsafe path")
+    base = (raw / FOLDERS[kind]).resolve()
+    target = raw / FOLDERS[kind] / name
+    if target.is_symlink():
+        target.unlink()
+        return
+    if not target.exists() or target.resolve().parent != base:
+        raise UploadError("no such upload")
+    if target.is_dir():
+        shutil.rmtree(target)
+    else:
+        target.unlink()
+
+
+MAX_NOTE_CHARS = 200_000
+
+
+def save_note(raw: Path, title: str, text: str) -> dict:
+    """Pasted text, kept as a note of the person's own, like a .txt they had uploaded."""
+    text = text.strip()
+    if not text:
+        raise UploadError("empty note")
+    if len(text) > MAX_NOTE_CHARS:
+        raise UploadError("the note is too long")
+    stem = safe_name(" ".join(title.split())[:60]) if title.strip() else "σημείωση"
+    stem = stem.removesuffix(".txt") or "σημείωση"
+    folder = raw / FOLDERS["notes"]
+    folder.mkdir(parents=True, exist_ok=True)
+    target = _inside(folder, f"{stem}.txt")
+    number = 2
+    while target.exists():
+        target = _inside(folder, f"{stem}-{number}.txt")
+        number += 1
+    target.write_text(text + "\n", encoding="utf-8", newline="\n")
+    return {"kind": "notes", "files": 1, "dropped": 0, "name": target.name}
 
 
 def inventory(raw: Path) -> dict[str, int]:

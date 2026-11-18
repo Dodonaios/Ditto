@@ -457,3 +457,54 @@ def test_in_a_data_dir_folder_only_twins_the_page_made_are_deleted(client, tmp_p
 def test_estimate_counts_what_the_analysis_would_send(tmp_path):
     with pytest.raises(FileNotFoundError):
         analyzer.estimate(tmp_path)
+
+
+def test_uploads_are_listed_and_deleted_one_by_one(tmp_path):
+    raw = tmp_path / "raw"
+    (raw / "whatsapp" / "chats").mkdir(parents=True)
+    (raw / "whatsapp" / "chats" / "a.txt").write_text("x", encoding="utf-8")
+    (raw / "whatsapp" / "chats" / "b.txt").write_text("yy", encoding="utf-8")
+    (raw / "documents").mkdir()
+    (raw / "documents" / "cv.docx").write_bytes(b"made-up")
+
+    rows = {(row["kind"], row["name"]): row for row in uploads.listing(raw)}
+    assert rows[("whatsapp", "chats")]["files"] == 2 and rows[("whatsapp", "chats")]["bytes"] == 3
+    assert rows[("documents", "cv.docx")]["files"] == 1
+
+    # Nothing outside the folder of its kind, whatever the name says.
+    for kind, name in (("whatsapp", "../documents"), ("whatsapp", ".."), ("nope", "chats")):
+        with pytest.raises(uploads.UploadError):
+            uploads.remove(raw, kind, name)
+    uploads.remove(raw, "whatsapp", "chats")
+    assert not (raw / "whatsapp" / "chats").exists() and (raw / "documents" / "cv.docx").exists()
+    with pytest.raises(uploads.UploadError):
+        uploads.remove(raw, "documents", "missing.docx")
+
+
+def test_deleting_an_upload_builds_the_twin_again_and_notes_can_be_pasted(client, tmp_path):
+    made = client.post("/profiles", json={"label": "Δοκιμή"}).json()["active"]
+    sent = client.post("/upload", files={"files": ("chat.txt", io.BytesIO(WHATSAPP_CHAT.encode()))})
+    assert sent.status_code == 200
+
+    saved = client.post("/notes", json={"title": "Για μένα", "text": "Πάντα στην ώρα μου."}).json()
+    assert saved["result"]["name"] == "Για μένα.txt" and saved["raw"]["notes"] == 1
+    again = client.post("/notes", json={"title": "Για μένα", "text": "Και πάλι."}).json()
+    assert again["result"]["name"] == "Για μένα-2.txt"  # never over an earlier note
+    assert client.post("/notes", json={"text": "   "}).status_code == 400
+
+    listed = client.get("/files").json()
+    assert {"id": made, "name": "Δοκιμή"} in listed["twins"]
+    names = {(row["kind"], row["name"]) for row in listed["files"] if row["twin"] == made}
+    assert ("whatsapp", "chat.txt") in names and ("notes", "Για μένα.txt") in names
+
+    request = {"twin": made, "kind": "whatsapp", "name": "chat.txt"}
+    assert client.post("/files/delete", json=request).status_code == 400  # needs confirming
+    gone = client.post("/files/delete", json=request | {"confirm": True}).json()
+    assert gone == {"deleted": True, "rebuilding": False}  # no consent list yet: nothing to build
+    assert not (tmp_path / "own" / made / "raw" / "whatsapp" / "chat.txt").exists()
+    wrong = client.post("/files/delete", json=request | {"confirm": True, "twin": "demo"})
+    assert wrong.status_code == 400
+
+    # The synthetic persona takes no notes: its data comes from the repo.
+    client.post("/workspace", json={"active": "demo"})
+    assert client.post("/notes", json={"text": "x"}).status_code == 403

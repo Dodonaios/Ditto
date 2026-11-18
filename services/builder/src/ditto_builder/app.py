@@ -107,6 +107,83 @@ def upload(files: list[UploadFile] = File(...), kind: str = Form("auto")) -> dic
     return {"results": results, "raw": uploads.inventory(space.raw)}
 
 
+def _own_twins() -> list[str]:
+    """Every twin of the person's own: the first one, and those made on the page."""
+    return sorted({active_workspace.subject(), *active_workspace.profiles()})
+
+
+def _twin_name(profile: str) -> str:
+    from ditto_schema.io import read_participants
+
+    root = active_workspace.own_root(profile)
+    participants = read_participants(root / "normalized")
+    if participants is not None:
+        return participants.subject.name
+    return active_workspace.label(profile) or "Το δικό μου twin"
+
+
+@app.get("/files")
+def files() -> dict:
+    """What was uploaded to each twin of the person's own, newest first. The synthetic
+    persona's exports come from the repo and are not listed."""
+    twins, rows = [], []
+    for profile in _own_twins():
+        raw = active_workspace.own_root(profile) / "raw"
+        found = uploads.listing(raw) if raw.is_dir() else []
+        if found or active_workspace.made_by_page(profile):
+            twins.append({"id": profile, "name": _twin_name(profile)})
+        rows += [{"twin": profile, **row} for row in found]
+    rows.sort(key=lambda row: row["modified"], reverse=True)
+    return {"twins": twins, "files": rows}
+
+
+class DeleteFileRequest(BaseModel):
+    twin: str
+    kind: str
+    name: str
+    confirm: bool = False
+
+
+@app.post("/files/delete")
+def delete_file(request: DeleteFileRequest) -> dict:
+    """Delete one upload of a twin, then build that twin's free steps again, so what came from
+    it leaves the twin's data and memory. The Persona Model keeps it until it is analysed again."""
+    if not request.confirm:
+        raise HTTPException(400, "Χρειάζεται επιβεβαίωση.")
+    if not active_workspace.is_profile_id(request.twin) or request.twin not in _own_twins():
+        raise HTTPException(400, "Αυτό το twin δεν έχει αρχεία εδώ.")
+    if jobs.status()["running"]:
+        raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
+    root = active_workspace.own_root(request.twin)
+    try:
+        uploads.remove(root / "raw", request.kind, request.name)
+    except uploads.UploadError as error:
+        raise HTTPException(404, str(error)) from error
+    rebuilding = False
+    if (root / "consent" / PEOPLE_FILE).is_file():
+        space = workspace.Workspace(active_workspace.OWN, root, None)
+        rebuilding = jobs.start(list(FREE_STEPS), space.root)
+    return {"deleted": True, "rebuilding": rebuilding}
+
+
+class NoteRequest(BaseModel):
+    title: str = ""
+    text: str
+
+
+@app.post("/notes")
+def add_note(request: NoteRequest) -> dict:
+    """Pasted notes, kept as a note of the twin shown, like an uploaded .txt."""
+    space = workspace.current()
+    if not space.can_upload:
+        raise HTTPException(403, "Σημειώσεις μόνο σε δικό σου twin.")
+    try:
+        done = uploads.save_note(space.raw, request.title, request.text)
+    except uploads.UploadError as error:
+        raise HTTPException(400, str(error)) from error
+    return {"result": {"ok": True, **done}, "raw": uploads.inventory(space.raw)}
+
+
 @app.get("/people")
 def people() -> dict:
     space = workspace.current()

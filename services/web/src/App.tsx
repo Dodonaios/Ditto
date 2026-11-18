@@ -18,11 +18,12 @@ import { Build } from "./Build";
 import { Compare } from "./Compare";
 import { Loading } from "./Loading";
 import { DataView } from "./DataView";
+import { Files } from "./Files";
 import { DITTO_BACKDROP, DittoLogo } from "./Ditto";
 import { DittoScene } from "./DittoScene";
 import { EvalView } from "./EvalView";
 import { Analytics } from "./Analytics";
-import { ChartIcon, ColumnsIcon, UsersIcon } from "./Icons";
+import { ChartIcon, ColumnsIcon, DocIcon, UsersIcon } from "./Icons";
 import { Persona } from "./Persona";
 import { Profiles } from "./Profiles";
 import { StyleCard } from "./StyleCard";
@@ -282,7 +283,7 @@ function Backdrop() {
   );
 }
 
-type View = "home" | "profile" | "compare" | "analytics";
+type View = "home" | "profile" | "compare" | "analytics" | "files";
 
 // The page: a slim sidebar, and one of three screens. The twins, each a profile; one twin,
 // told left to right (raw data, what was learned, the twin, how faithful it is); and two
@@ -456,6 +457,15 @@ export function App() {
         </button>
         <div className="rail-foot">
           <button
+            className={"rail-item" + (view === "files" ? " active" : "")}
+            onClick={() => goView("files")}
+            title="Ό,τι ανέβασες σε κάθε twin, για να το δεις ή να το σβήσεις"
+            aria-label="Αρχεία"
+          >
+            <DocIcon size={20} />
+            <span className="rail-label">Αρχεία</span>
+          </button>
+          <button
             className={"rail-item" + (view === "analytics" ? " active" : "")}
             onClick={() => goView("analytics")}
             title="Η προσωπικότητα κάθε twin σε νούμερα"
@@ -486,6 +496,15 @@ export function App() {
               ) : (
                 <Loading lines={4} />
               )}
+            </div>
+          </>
+        )}
+
+        {view === "files" && (
+          <>
+            {brand}
+            <div className="stage" key="files">
+              <Files />
             </div>
           </>
         )}
