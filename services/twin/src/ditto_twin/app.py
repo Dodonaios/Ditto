@@ -405,6 +405,73 @@ class CompareRequest(BaseModel):
     right: str  # another twin, or "baseline"
 
 
+class CorrectionRequest(BaseModel):
+    interlocutor: str | None = None
+    mode: Literal["chat", "decision"] = "chat"
+    message: str  # what the twin was answering
+    answer: list[str] = []  # what the twin said
+    corrected: str  # what the person would have said, one message per line
+
+
+@app.post("/corrections")
+def add_correction(request: CorrectionRequest) -> dict:
+    """Keep how the person would really have answered. From then on the twin is shown it
+    first, when a message like that one comes."""
+    state = twin_state()
+    if state is None or state.corrections is None:
+        return {"available": False, "reason": "no_persona"}
+    lines = [line.strip() for line in request.corrected.splitlines() if line.strip()]
+    if not lines or not request.message.strip():
+        return {"available": False, "reason": "empty_message"}
+    known = request.interlocutor in state.interlocutors
+    try:
+        item = state.corrections.add(
+            request.interlocutor if known else None,
+            request.mode,
+            request.message,
+            request.answer,
+            lines,
+        )
+    except OSError:
+        return {"available": False, "reason": "cannot_save"}
+    return {"available": True, "id": item["id"], "count": len(state.corrections.all())}
+
+
+@app.get("/corrections")
+def list_corrections() -> dict:
+    """The corrections of the twin shown, newest first. They are the person's own words."""
+    state = twin_state()
+    if state is None or state.corrections is None:
+        return {"available": False}
+    items = state.corrections.all()
+    return {
+        "available": True,
+        "items": [
+            {
+                "id": item["id"],
+                "created": item["created"],
+                "name": state.participants.name(item["interlocutor"])
+                if item.get("interlocutor")
+                else None,
+                "message": item["message"],
+                "corrected": item["corrected"],
+            }
+            for item in reversed(items)
+        ],
+    }
+
+
+@app.delete("/corrections/{item_id}")
+def delete_correction(item_id: str) -> dict:
+    state = twin_state()
+    if state is None or state.corrections is None:
+        return {"deleted": False}
+    try:
+        return {"deleted": state.corrections.delete(item_id)}
+    except OSError:
+        return {"deleted": False}
+
+
 @app.post("/compare")
 def compare(request: CompareRequest) -> dict:
     """The same message to two twins, or to a twin and the baseline, side by side.

@@ -625,3 +625,53 @@ def test_each_twin_has_its_own_picture_address(root, monkeypatch):
     # Otherwise the browser keeps the last twin's picture after a switch.
     assert found["portrait"] == "/api/face/portrait.jpg?profile=twin-abc123"
     assert found["mask"] == "/api/face/portrait_mask.png?profile=twin-abc123"
+
+
+def test_corrections_come_first_and_can_be_deleted(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    fake = FakeLLM()
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: fake)
+    client = TestClient(twin_app.app)
+    sent = {
+        "interlocutor": "myrto",
+        "mode": "chat",
+        "message": "pame gia bira apopse?",
+        "answer": ["ok"],
+        "corrected": "den mporw simera\nisws avrio",
+    }
+
+    saved = client.post("/corrections", json=sent).json()
+    assert saved["available"] and saved["count"] == 1
+    assert (root / "memory" / "corrections.jsonl").is_file()
+
+    client.post("/chat", json={"interlocutor": "myrto", "message": "pame gia bira?"})
+    prompt = fake.calls[-1][1]
+    block = prompt.split("your own corrections; they come first):")[1]
+    assert "you: den mporw simera" in block and "you: isws avrio" in block
+    # Before the past replies: the person's own word comes first.
+    assert prompt.index("your own corrections") < prompt.index("How you really answered")
+
+    items = client.get("/corrections").json()["items"]
+    assert items[0]["name"] == "Μυρτώ Σαρρή"
+    assert items[0]["corrected"] == ["den mporw simera", "isws avrio"]
+    empty = client.post("/corrections", json=sent | {"corrected": "  "}).json()
+    assert empty == {"available": False, "reason": "empty_message"}
+
+    assert client.delete(f"/corrections/{items[0]['id']}").json() == {"deleted": True}
+    assert client.get("/corrections").json()["items"] == []
+    client.post("/chat", json={"interlocutor": "myrto", "message": "pame gia bira?"})
+    assert "your own corrections" not in fake.calls[-1][1]
+
+
+def test_corrections_of_the_same_person_come_first(tmp_path):
+    from ditto_twin.corrections import CorrectionStore
+
+    store = CorrectionStore(tmp_path / "corrections.jsonl")
+    store.add("myrto", "chat", "pame vrahos?", [], ["nai"])
+    store.add("eleni", "chat", "pame vrahos?", [], ["oxi"])
+
+    assert store.select("pame vrahos", "eleni")[0].lines[-1].text == "oxi"
+    # Nothing close: the latest one of the same person, still.
+    assert store.select("kati entelws allo", "myrto")[0].lines[-1].text == "nai"
+    assert store.select("kati entelws allo", None) == []  # no stranger was ever corrected

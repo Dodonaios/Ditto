@@ -26,6 +26,7 @@ from ditto_schema.io import (
 from ditto_schema.persona import SNAPSHOT_FILE, PersonaModel, load_persona
 
 from . import examples, style
+from .corrections import CORRECTIONS_FILE, CorrectionStore
 from .memory import Embedder, Memory, MemoryIndex, build_memories
 
 MAX_MESSAGES = 8
@@ -71,6 +72,8 @@ for them: they are what {name} does in a reply, not only how {name} writes it.
 - You are shown some of your own real replies to messages like this one. They show how \
 you answer: take their tone, length, directness and moves. Do not copy their facts \
 or their words, and never mention them.
+- If you are shown corrections, they are how you said you would really answer messages \
+like these. They come before everything else: follow their tone, length and stance.
 - {name} often sends several short messages in a row instead of one long one. Put \
 each message separately in `messages`, split the way {name} would split them.
 - The memories you are given are things you remember, not documents. Never mention \
@@ -205,6 +208,8 @@ class TwinState:
     fingerprint: dict | None = None
     # The person's own past replies, with the message each one answers.
     replies: MemoryIndex | None = None
+    # How the person said they would really answer, written on the page.
+    corrections: CorrectionStore | None = None
 
     @property
     def name(self) -> str:
@@ -335,6 +340,7 @@ def load_state(
         sources={person: sorted(found) for person, found in sources.items()},
         fingerprint=style.fingerprint(root),
         replies=replies,
+        corrections=CorrectionStore(memory_dir / CORRECTIONS_FILE),
     )
 
 
@@ -402,11 +408,21 @@ def reply_examples(state: TwinState, request: ChatRequest) -> list[Memory]:
     )
 
 
+def corrections_for(state: TwinState, request: ChatRequest) -> list[Memory]:
+    """The person's corrections closest to this turn, those for this person first."""
+    if state.corrections is None:
+        return []
+    recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
+    query = " ".join([*recent, request.message])
+    return state.corrections.select(query, request.interlocutor)
+
+
 def build_prompt(
     state: TwinState,
     request: ChatRequest,
     memories: list[Memory],
     shown: list[Memory] | None = None,
+    corrected: list[Memory] | None = None,
 ) -> str:
     if request.interlocutor in state.interlocutors:
         them = state.participants.name(request.interlocutor)
@@ -416,6 +432,7 @@ def build_prompt(
         who = "someone you do not know"
     remembered = "\n\n".join(_memory_block(memory, state) for memory in memories)
     replied = "\n\n".join(_memory_block(memory, state) for memory in shown or [])
+    fixed = "\n\n".join(_memory_block(memory, state) for memory in corrected or [])
     history = "\n".join(
         f"{'you' if turn.role == 'twin' else them}: {turn.text}"
         for turn in request.history[-HISTORY_TURNS:]
@@ -425,6 +442,12 @@ def build_prompt(
         f"Mode: {request.mode}.\n\n"
         "Things you remember that may bear on this (some may not matter):\n\n"
         f"{remembered or '(nothing comes to mind)'}\n\n"
+        + (
+            "How you said you would really answer messages like this (your own corrections; "
+            f"they come first):\n\n{fixed}\n\n"
+            if fixed
+            else ""
+        )
         + (
             "How you really answered messages like this before (take the tone, not the facts):"
             f"\n\n{replied}\n\n"
@@ -443,10 +466,11 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
     recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
     memories = state.index.search(" ".join([*recent, request.message]))
     shown = reply_examples(state, request)
+    corrected = corrections_for(state, request)
     effort = os.environ.get("TWIN_EFFORT", "").strip() or "medium"
     result = llm.structured(
         state.system_prompt(),
-        build_prompt(state, request, memories, shown),
+        build_prompt(state, request, memories, shown, corrected),
         TwinAnswer,
         effort=effort,
     )
@@ -455,7 +479,9 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
         "available": True,
         "engine": llm.name,
         "messages": [m.strip() for m in result.messages if m.strip()][:MAX_MESSAGES],
-        "why": explain(state, result.persona_used, result.memories_used, memories + shown),
+        "why": explain(
+            state, result.persona_used, result.memories_used, corrected + memories + shown
+        ),
     }
 
 
