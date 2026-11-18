@@ -40,7 +40,7 @@ Aris, the synthetic persona, comes ready and needs no key: Persona Model, psycho
 
 ## What you will see
 
-The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and how often it beat the baseline in the fidelity test, or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. The sidebar leads to the twins and to the **comparison**, and at its foot to **Files** (Αρχεία: what you uploaded to each twin, with an ✕ to delete a file) and to **Analytics**: each twin's personality in numbers, side by side (Big Five, "what they do when…", how they write, what was learned, how faithful it is), and what stands out across them.
+The first screen shows **your twins (Τα twins σου)**, each one as a profile: Aris, the synthetic persona, and any of your own you make with "New twin" (Νέο twin). Each card shows how many messages and findings a twin has, the traits that stand out most in its personality, and what happened in the fidelity test against the baseline (winning, losing or even), or how far it is from ready. With the pointer over it, an "✕" deletes it, after asking. At the bottom, what the LLM has really cost so far. The sidebar leads to the twins, to the **comparison**, to **Files** (Αρχεία: what you uploaded to one twin, with an ✕ to delete a file) and to **Analytics**: one twin's personality in numbers (Big Five, "what they do when…", how they write, what was learned), and how it did in the fidelity test beside the real replies. "Compare with" (Σύγκρινε με) puts other twins or the baseline beside it.
 
 A twin opens on the path from raw data to answers. In step 0 the twin is built from scratch, in front of you; the others show what was built.
 
@@ -125,7 +125,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 2. The last 10% of every dialog is set aside, once. No later step sees it, except the evaluation.
 3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts. In the style it also records the person's "moves": what they do again and again in a reply, such as "closes with a short instruction".
    Beside the Persona Model a short **psychometric profile** is written: a Big Five, and what the person does in six common situations (when someone is late, when they are criticised, and so on). Every estimate has a certainty and the messages that show it, or it stays "unknown". It is only for people to read: the twin never sees it and it is not used in training, so that a label does not become the way the twin behaves. No diagnoses.
-   The style is also measured in numbers, without an LLM, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals. The numbers are given to the twin along with the Persona Model. A description says "short"; the numbers say how short.
+   The style is also measured in numbers, without an LLM, for each person they write to, for emails apart, and for everyone together in chats: words per message, messages in a row, emoji, greeklish, capitals. The numbers are given to the twin along with the Persona Model. A description says "short"; the numbers say how short.
 4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
    The person's replies in chats are also kept, each with the message it answers. On every turn the twin sees a few of them, to messages like the one it was sent, from the same person first. It takes their tone and moves from them, not their facts.
 5. The dialogs also become training data for the LoRA, with the message bursts preserved.
@@ -135,7 +135,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 
 For every reply of the person that was set aside, each engine is given the conversation up to that point and answers. We compare with what the person really wrote:
 
-- **Surface measures, without an LLM:** same script (Greek or greeklish), number of messages, length, capitals and punctuation, shared words.
+- **Surface measures, without an LLM:** same script (Greek or greeklish), number of messages, length, capitals and punctuation, similar words (three-letter pieces, the same for Greek and greeklish).
 - **A blind judge:** an LLM sees the real reply and two candidates, without knowing which engine wrote which, and scores meaning and style. It judges every case twice, with the order swapped, so position does not count. A win counts only when the two readings do not disagree.
 - **A baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned from the footprint.
 - **People as judges:** in "Which one is real?" whoever plays sees the same moments and guesses which reply is the real one. If the twin could not be told from the person at all, they would pick the right one about half the time.
@@ -163,6 +163,7 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 - Pipeline steps print counts only, never names or text.
 - Other people appear in the photos too. The `face` step runs locally and never writes their faces anywhere, as images or as numbers. In the portrait it keeps, any other face inside the frame is blacked out.
 - Requests to OpenAI ask for the conversation not to be stored on their servers (`store=false`).
+- The real cost is recorded from the tokens the provider reports for each call, in the `ledger` volume: only when, which service, which model and how many tokens, never the content.
 - A person always starts the pipeline on real data, from the command line or from step 0 of the page.
 - Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page (the "✕" on its card), with its memory, corrections and tests, and all of them with `docker volume rm ditto_own-data`. Inside a `DATA_DIR` folder the page deletes only the twins it made itself (the `twin-…` folders). Your first twin, your own folder, it never deletes.
 - The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip the photos and the text of conversations (DMs) are written, as a WhatsApp export is. A conversation reaches the twin only if everyone who writes in it has consented. Message requests, photos and videos sent in messages, and the account details never reach the disk.
