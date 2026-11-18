@@ -541,3 +541,30 @@ def test_prompt_holds_the_measured_style_for_each_person(root):
     assert "Greek in Latin letters never (0%)" in mother
     assert "Everyone together" in system
     assert engine.measured_block(None) == ""  # before the data is split, no numbers
+
+
+def test_the_twin_is_shown_his_own_replies_to_similar_messages(root):
+    state = engine.load_state(root, None)
+    split = load_split(root / "split")
+    train = {
+        m.id
+        for m in read_messages(root / "normalized")
+        if split.in_train(m.conversation_id, m.sequence)
+    }
+
+    replies = state.replies.memories
+    assert replies
+    # Only the train part, and each one is someone's turn, then his reply to it.
+    assert all(line.message_id in train for m in replies for line in m.lines)
+    assert all(not m.lines[0].is_subject and m.lines[-1].is_subject for m in replies)
+
+    llm = FakeLLM()
+    request = engine.ChatRequest(interlocutor="eleni", message="Πότε θα έρθεις για φαγητό;")
+    engine.answer(state, llm, request)
+
+    _system, prompt = llm.calls[-1]
+    block = prompt.split("How you really answered messages like this before")[1]
+    block = block.split("The conversation so far")[0]
+    shown = re.findall(r"^\[e\d+\] a chat with ([^,]+),", block, flags=re.MULTILINE)
+    assert shown and shown[0] == "Ελένη Δελή"  # replies to his mother come first
+    assert "\n  you: " in block

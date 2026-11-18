@@ -160,6 +160,7 @@ def engines_for(state: engine.TwinState, llm: LLM) -> dict[str, Engine]:
 # with the model's thinking, a few hundred tokens. An upper estimate, shown before it runs.
 CHARS_PER_TOKEN = 2.5
 MEMORY_CHARS = 2500
+EXAMPLE_CHARS = 1500  # the person's own past replies, shown to the twin
 
 
 def estimate(
@@ -175,9 +176,9 @@ def estimate(
         recent = case.context[-engine.HISTORY_TURNS :]
         context = sum(len(text) for turn in recent for text in turn.messages)
         per_call = {
-            "twin": (system + MEMORY_CHARS + context, 700),
+            "twin": (system + MEMORY_CHARS + EXAMPLE_CHARS + context, 700),
             "baseline": (300 + context, 250),
-            "both": (system + MEMORY_CHARS + context + 600, 300),
+            "both": (system + MEMORY_CHARS + EXAMPLE_CHARS + context + 600, 300),
         }
         for name in names:
             if name in per_call:  # the LoRA runs on the GPU: no LLM call

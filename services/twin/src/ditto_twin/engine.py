@@ -25,7 +25,7 @@ from ditto_schema.io import (
 )
 from ditto_schema.persona import SNAPSHOT_FILE, PersonaModel, load_persona
 
-from . import style
+from . import examples, style
 from .memory import Embedder, Memory, MemoryIndex, build_memories
 
 MAX_MESSAGES = 8
@@ -68,6 +68,9 @@ this person is not listed: words per message, messages in a row, emoji, script a
 capitals. Where emoji are never or almost never used, use none.
 - Make the moves listed among the habits of that style profile when the moment calls \
 for them: they are what {name} does in a reply, not only how {name} writes it.
+- You are shown some of your own real replies to messages like this one. They show how \
+you answer: take their tone, length, directness and moves. Do not copy their facts \
+or their words, and never mention them.
 - {name} often sends several short messages in a row instead of one long one. Put \
 each message separately in `messages`, split the way {name} would split them.
 - The memories you are given are things you remember, not documents. Never mention \
@@ -197,6 +200,8 @@ class TwinState:
     interlocutors: list[str]
     # The style fingerprint: how the person writes, counted in their own messages.
     fingerprint: dict | None = None
+    # The person's own past replies, with the message each one answers.
+    replies: MemoryIndex | None = None
 
     @property
     def name(self) -> str:
@@ -302,6 +307,16 @@ def load_state(
         embedder,
         cache_dir=memory_dir if memory_dir.is_dir() else None,
     )
+    replies_dir = memory_dir / "replies"
+    try:
+        replies_dir.mkdir(exist_ok=True)
+    except OSError:
+        pass  # without a cache the embeddings are only computed again
+    replies = examples.index(
+        examples.build_replies(conversations, messages, split),
+        embedder,
+        replies_dir if replies_dir.is_dir() else None,
+    )
     return TwinState(
         persona=persona,
         participants=participants,
@@ -309,6 +324,7 @@ def load_state(
         snapshot=max((m.timestamp.replace(tzinfo=None) for m in train), default=None),
         interlocutors=[person.id for person in participants.people],
         fingerprint=style.fingerprint(root),
+        replies=replies,
     )
 
 
@@ -365,7 +381,22 @@ def _memory_block(memory: Memory, state: TwinState) -> str:
     return f"[{memory.id}] {header}, {memory.timestamp:%Y-%m-%d}\n" + "\n".join(lines)
 
 
-def build_prompt(state: TwinState, request: ChatRequest, memories: list[Memory]) -> str:
+def reply_examples(state: TwinState, request: ChatRequest) -> list[Memory]:
+    """The person's own past replies closest to this turn, those to this person first."""
+    if state.replies is None:
+        return []
+    recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
+    return examples.select(
+        state.replies, " ".join([*recent, request.message]), request.interlocutor
+    )
+
+
+def build_prompt(
+    state: TwinState,
+    request: ChatRequest,
+    memories: list[Memory],
+    shown: list[Memory] | None = None,
+) -> str:
     if request.interlocutor in state.interlocutors:
         them = state.participants.name(request.interlocutor)
         who = f"{them} (id: {request.interlocutor})"
@@ -373,6 +404,7 @@ def build_prompt(state: TwinState, request: ChatRequest, memories: list[Memory])
         them = "them"
         who = "someone you do not know"
     remembered = "\n\n".join(_memory_block(memory, state) for memory in memories)
+    replied = "\n\n".join(_memory_block(memory, state) for memory in shown or [])
     history = "\n".join(
         f"{'you' if turn.role == 'twin' else them}: {turn.text}"
         for turn in request.history[-HISTORY_TURNS:]
@@ -382,7 +414,13 @@ def build_prompt(state: TwinState, request: ChatRequest, memories: list[Memory])
         f"Mode: {request.mode}.\n\n"
         "Things you remember that may bear on this (some may not matter):\n\n"
         f"{remembered or '(nothing comes to mind)'}\n\n"
-        "The conversation so far:\n"
+        + (
+            "How you really answered messages like this before (take the tone, not the facts):"
+            f"\n\n{replied}\n\n"
+            if replied
+            else ""
+        )
+        + "The conversation so far:\n"
         f"{history or '(this is the first message)'}\n"
         f"{them}: {request.message}\n\n"
         f"Answer now as {state.name}."
@@ -393,16 +431,20 @@ def answer(state: TwinState, llm: LLM, request: ChatRequest) -> dict:
     """One turn of the twin, with what explains it."""
     recent = [turn.text for turn in request.history[-4:] if turn.role == "them"][-1:]
     memories = state.index.search(" ".join([*recent, request.message]))
+    shown = reply_examples(state, request)
     effort = os.environ.get("TWIN_EFFORT", "").strip() or "medium"
     result = llm.structured(
-        state.system_prompt(), build_prompt(state, request, memories), TwinAnswer, effort=effort
+        state.system_prompt(),
+        build_prompt(state, request, memories, shown),
+        TwinAnswer,
+        effort=effort,
     )
 
     return {
         "available": True,
         "engine": llm.name,
         "messages": [m.strip() for m in result.messages if m.strip()][:MAX_MESSAGES],
-        "why": explain(state, result.persona_used, result.memories_used, memories),
+        "why": explain(state, result.persona_used, result.memories_used, memories + shown),
     }
 
 
