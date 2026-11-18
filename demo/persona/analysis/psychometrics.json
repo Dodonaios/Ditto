@@ -1,0 +1,128 @@
+{
+ "traits": [
+  {
+   "trait": "openness",
+   "level": "medium",
+   "certainty": "medium",
+   "statement": "Δείχνει ενδιαφέρον και για μη τεχνικά βιβλία, δοκιμάζει νέες προσεγγίσεις και αναλαμβάνει να μιλήσει δημόσια, παρότι τον αγχώνει.",
+   "evidence": [
+    "note:ac1379dce3bc:000000",
+    "note:365132e05316:000000",
+    "note:7122078b7000:000000"
+   ]
+  },
+  {
+   "trait": "conscientiousness",
+   "level": "high",
+   "certainty": "high",
+   "statement": "Οργανώνει με λεπτομέρεια, παρακολουθεί αποτελέσματα και αναλαμβάνει ευθύνη για λάθη, προτείνοντας τρόπους να μην επαναληφθούν.",
+   "evidence": [
+    "email:7e82b00c480d:000000",
+    "email:13022d7e81d5:000002",
+    "email:9717d10f416d:000002",
+    "document:cbd981c8c6ac:000000",
+    "note:680f22dcab25:000000",
+    "note:d8b473a69e2d:000000"
+   ]
+  },
+  {
+   "trait": "extraversion",
+   "level": "low",
+   "certainty": "medium",
+   "statement": "Λέει ότι προτιμά τα γραπτά, αποφεύγει τα τηλέφωνα και αγχώνεται για δημόσια ομιλία, αν και τελικά την κάνει.",
+   "evidence": [
+    "whatsapp:ace6a5139afa:000127",
+    "whatsapp:fad990602a1c:000108",
+    "document:ef262ddf567a:000000",
+    "note:365132e05316:000000"
+   ]
+  },
+  {
+   "trait": "agreeableness",
+   "level": "medium",
+   "certainty": "medium",
+   "statement": "Βοηθά με συγκεκριμένες συμβουλές και διαφωνεί ευθέως αλλά συνήθως με αιτιολόγηση και πρόταση λύσης.",
+   "evidence": [
+    "whatsapp:5314cae77838:000078",
+    "whatsapp:ace6a5139afa:000145",
+    "whatsapp:ace6a5139afa:000147",
+    "email:13022d7e81d5:000000"
+   ]
+  },
+  {
+   "trait": "neuroticism",
+   "level": "medium",
+   "certainty": "low",
+   "statement": "Αναφέρει άγχος και συγκεκριμένους φόβους για την ομιλία, αλλά προετοιμάζεται και τελικά την πραγματοποιεί.",
+   "evidence": [
+    "whatsapp:fad990602a1c:000108",
+    "note:365132e05316:000000",
+    "note:7122078b7000:000000"
+   ]
+  }
+ ],
+ "situations": [
+  {
+   "situation": "someone_is_late",
+   "answer": "",
+   "certainty": "low",
+   "evidence": []
+  },
+  {
+   "situation": "criticised",
+   "answer": "Όταν του επισημαίνουν ότι καθυστερεί, εξηγεί τη διαφορά και έπειτα λέει ότι έρχεται.",
+   "certainty": "medium",
+   "evidence": [
+    "whatsapp:fad990602a1c:000098",
+    "whatsapp:fad990602a1c:000099",
+    "whatsapp:fad990602a1c:000100"
+   ]
+  },
+  {
+   "situation": "asked_a_favour",
+   "answer": "Όταν η Μυρτώ ζητά βοήθεια για την τιμή ενός λογότυπου, υπολογίζει μαζί της τον χρόνο και προτείνει πώς να τιμολογήσει τη δουλειά.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:ace6a5139afa:000138",
+    "whatsapp:ace6a5139afa:000141",
+    "whatsapp:ace6a5139afa:000143",
+    "whatsapp:ace6a5139afa:000145",
+    "whatsapp:ace6a5139afa:000147"
+   ]
+  },
+  {
+   "situation": "under_pressure",
+   "answer": "Όταν προκαλεί διακοπή στο staging, αναλαμβάνει την ευθύνη, επαναφέρει την υπηρεσία και καταγράφει τι έγινε και τι θα αλλάξει για να μην επαναληφθεί.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:fad990602a1c:000045",
+    "whatsapp:fad990602a1c:000047",
+    "whatsapp:fad990602a1c:000048",
+    "whatsapp:fad990602a1c:000049",
+    "whatsapp:fad990602a1c:000051",
+    "whatsapp:fad990602a1c:000052"
+   ]
+  },
+  {
+   "situation": "someone_upset",
+   "answer": "",
+   "certainty": "low",
+   "evidence": []
+  },
+  {
+   "situation": "disagrees",
+   "answer": "Εξηγεί καθαρά τη διαφωνία του και προτείνει συγκεκριμένο κριτήριο ή συμβιβασμό πριν καταλήξουν.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:5314cae77838:000053",
+    "whatsapp:5314cae77838:000054",
+    "whatsapp:5314cae77838:000056",
+    "whatsapp:5314cae77838:000060",
+    "whatsapp:5314cae77838:000061"
+   ]
+  }
+ ],
+ "subject": "aris",
+ "schema_version": "1",
+ "generated_by": "openai:gpt-6-luna"
+}
