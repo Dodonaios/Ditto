@@ -20,6 +20,7 @@ from ditto_schema.persona import (
     save_persona,
 )
 from ditto_schema.protocol import message_text
+from ditto_schema.psychometrics import PsychometricProfile, save_profile
 
 # Roughly 150k tokens of Greek text per request: far inside a 1M context window.
 BATCH_CHARS = 400_000
@@ -218,39 +219,83 @@ def render_report(persona: PersonaModel) -> str:
 CHARS_PER_TOKEN = 2.5
 OUTPUT_TOKENS_PER_CALL = 16_000
 MERGE_CHARS_PER_PART = 8_000
+PROFILE_OUTPUT_TOKENS_PER_CALL = 6_000  # the psychometric profile: a short answer
 
 
-def estimate(root: Path) -> dict:
-    """What an analysis of root would send, without calling anything: calls and tokens."""
+def _corpus(root: Path) -> Corpus:
     split = load_split(root / "split")
     if split is None:
         raise FileNotFoundError("No split: run the split step first.")
     conversations = read_conversations(root / "normalized")
-    corpus = Corpus(conversations, list(read_messages(root / "normalized")), split)
+    return Corpus(conversations, list(read_messages(root / "normalized")), split)
+
+
+def _cost(corpus: Corpus, system: str, merge_system: str, output_per_call: int) -> dict:
     batches = list(corpus.batches())
-    chars = sum(len(SYSTEM) + len(batch) + 100 for batch in batches)
+    chars = sum(len(system) + len(batch) + 100 for batch in batches)
     calls = len(batches)
     if len(batches) > 1:
-        chars += len(MERGE_SYSTEM) + MERGE_CHARS_PER_PART * len(batches)
+        chars += len(merge_system) + MERGE_CHARS_PER_PART * len(batches)
         calls += 1
     return {
-        "messages": len(corpus),
         "calls": calls,
         "input_tokens": int(chars / CHARS_PER_TOKEN),
-        "output_tokens": OUTPUT_TOKENS_PER_CALL * calls,
+        "output_tokens": output_per_call * calls,
+    }
+
+
+def estimate(root: Path) -> dict:
+    """What an analysis of root would send, without calling anything: calls and tokens.
+    The analysis builds the Persona Model and the psychometric profile; the profile alone
+    is under "psychometrics", for a twin analysed before it existed."""
+    from . import psychometrics
+
+    corpus = _corpus(root)
+    persona = _cost(corpus, SYSTEM, MERGE_SYSTEM, OUTPUT_TOKENS_PER_CALL)
+    profile = _cost(
+        corpus, psychometrics.SYSTEM, psychometrics.MERGE_SYSTEM, PROFILE_OUTPUT_TOKENS_PER_CALL
+    )
+    return {
+        "messages": len(corpus),
+        **{key: persona[key] + profile[key] for key in persona},
+        "psychometrics": profile,
     }
 
 
 def run(root: Path, llm: LLM, progress: Progress | None = None) -> PersonaModel:
-    """Analyze root/normalized (train part only) and write root/analysis."""
-    split = load_split(root / "split")
-    if split is None:
-        raise FileNotFoundError("No split: run the split step first.")
-    conversations = read_conversations(root / "normalized")
-    corpus = Corpus(conversations, list(read_messages(root / "normalized")), split)
-    persona = analyze(corpus, llm, progress)
+    """Analyze root/normalized (train part only) and write root/analysis: the Persona
+    Model, then the psychometric profile."""
+    from . import psychometrics
+
+    corpus = _corpus(root)
+    later = psychometrics.calls(corpus)
+
+    def persona_progress(done: int, total: int) -> None:
+        if progress:
+            progress(done, total + later)
+
+    persona = analyze(corpus, llm, persona_progress)
     save_persona(root / "analysis", persona)
     (root / "analysis" / REPORT_FILE).write_text(
         render_report(persona), encoding="utf-8", newline="\n"
     )
+    first = len(list(corpus.batches()))
+    first += 1 if first > 1 else 0
+
+    def profile_progress(done: int, total: int) -> None:
+        if progress:
+            progress(first + done, first + total)
+
+    save_profile(root / "analysis", psychometrics.profile(corpus, llm, profile_progress))
     return persona
+
+
+def run_psychometrics(
+    root: Path, llm: LLM, progress: Progress | None = None
+) -> PsychometricProfile:
+    """Only the psychometric profile, for a twin whose Persona Model is already built."""
+    from . import psychometrics
+
+    profile = psychometrics.profile(_corpus(root), llm, progress)
+    save_profile(root / "analysis", profile)
+    return profile

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from psy_fake import profile_for
 
 from ditto_analyze import analyzer
 from ditto_dataset.__main__ import main as dataset_main
@@ -25,6 +26,7 @@ from ditto_schema.persona import (
     StyleProfile,
 )
 from ditto_schema.protocol import MESSAGE_BREAK
+from ditto_schema.psychometrics import PsychometricSections
 from ditto_twin import engine, eval_jobs, lora_engine, pick
 
 REPO = Path(__file__).resolve().parent.parent
@@ -40,6 +42,8 @@ class FakeLLM:
         self.calls: list[tuple[str, str]] = []
 
     def structured(self, system, prompt, schema, effort="high"):
+        if schema is PsychometricSections:
+            return profile_for(prompt)
         self.calls.append((system, prompt))
         if schema is PersonaSections:
             refs = re.findall(r"\[(m\d+)\]", prompt)[:2]

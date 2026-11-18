@@ -19,6 +19,7 @@ STEP_LABELS = {
     "dataset": "Διάλογοι για το LoRA",
     "face": "Πρόσωπο από τις φωτογραφίες",
     "analyze": "Persona Model",
+    "psychometrics": "Ψυχομετρικό προφίλ",
 }
 FREE_STEPS = ("ingest", "split", "dataset", "face")
 
@@ -77,15 +78,30 @@ def _analyze(root: Path, progress: Callable[[int, int], None] | None = None) -> 
     }
 
 
+def _psychometrics(root: Path, progress: Callable[[int, int], None] | None = None) -> dict:
+    from ditto_analyze import analyzer
+
+    llm = ditto_llm.from_env()
+    if llm is None:
+        raise RuntimeError("Δεν υπάρχει κλειδί LLM στο .env.")
+    profile = analyzer.run_psychometrics(root, llm, progress)
+    return {
+        "model": profile.generated_by,
+        "traits": sum(trait.level != "unknown" for trait in profile.traits),
+        "situations": sum(bool(item.answer) for item in profile.situations),
+    }
+
+
 RUNNERS: dict[str, Callable[[Path], dict]] = {
     "ingest": _ingest,
     "split": _split,
     "dataset": _dataset,
     "face": _face,
     "analyze": _analyze,
+    "psychometrics": _psychometrics,
 }
 # Steps whose runner also takes a progress callback: (calls done, calls in all).
-WITH_PROGRESS = ("analyze",)
+WITH_PROGRESS = ("analyze", "psychometrics")
 
 
 @dataclass
