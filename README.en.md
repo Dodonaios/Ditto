@@ -49,7 +49,7 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 | 0 Build (Δημιουργία) | Builds the twin from raw data: uploading the exports, who you are and who has consented, and the pipeline steps with their progress. Before the analysis it shows what it will cost | For the analysis |
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 What it learned (Τι έμαθε) | The Persona Model: knowledge, style per audience, preferences, decision patterns, and the psychometric profile. Every line opens to show the messages that support it. Above them, the style fingerprint in numbers | To build it |
-| 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel. A twin that is ready opens here | For the chat |
+| 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel. Under each answer, "I wouldn't say it like that". A twin that is ready opens here | For the chat |
 | 4 Fidelity (Πιστότητα) | How close the twin's answers are to what the person really wrote, against a baseline | To run it |
 
 ## Key features
@@ -129,6 +129,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
    The person's replies in chats are also kept, each with the message it answers. On every turn the twin sees a few of them, to messages like the one it was sent, from the same person first. It takes their tone and moves from them, not their facts.
 5. The dialogs also become training data for the LoRA, with the message bursts preserved.
+6. The twin comes closer to the person the more it is used. Under each answer there is "I wouldn't say it like that" (Δεν θα το έλεγα έτσι): the person, or someone who knows them well, writes how they would really say it. The correction is kept with the message it answers. From then on, for messages like that one, the twin sees it first, before the person's past replies.
 
 **How we measure fidelity**
 
@@ -165,6 +166,7 @@ The twin clearly writes more like Aris: in bursts of short messages, in lower ca
 - Your own data, when `DATA_DIR` is not set, stays in the Docker volume `own-data`, outside the repository and unencrypted. Each twin is deleted from the page ("Διαγραφή" on its card), and all of them with `docker volume rm ditto_own-data`. The page never deletes your own `DATA_DIR` folder.
 - The page and the twin API listen only on the same computer (`127.0.0.1`): they accept exports and spend the LLM key. From an Instagram or Facebook zip the photos and the text of conversations (DMs) are written, as a WhatsApp export is. A conversation reaches the twin only if everyone who writes in it has consented. Message requests, photos and videos sent in messages, and the account details never reach the disk.
 - The twin says it is an AI copy when sincerely asked, and the page always says so, with the date of the snapshot.
+- Corrections ("I wouldn't say it like that") are kept in the twin API's `memory` volume, one set per twin, never in the data or the repository. They can be deleted one by one from the page, and they are not used for training.
 
 ## Status
 
