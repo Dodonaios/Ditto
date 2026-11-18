@@ -17,6 +17,7 @@ import {
 import { Corrections } from "./Corrections";
 import { Ditto } from "./Ditto";
 import { Face } from "./Face";
+import { PersonalityCard } from "./PersonalityCard";
 
 type Mode = "chat" | "decision" | "write";
 type Kind = "email" | "message" | "note";
@@ -652,6 +653,7 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
             title={writing ? "Γιατί το έγραψε έτσι" : "Γιατί απάντησε έτσι"}
           />
           <Corrections refresh={fixCount} />
+          <PersonalityCard />
         </div>
       </div>
     </>

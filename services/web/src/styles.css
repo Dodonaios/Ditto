@@ -2154,6 +2154,162 @@ html:not([data-ready]) .page > .hero {
   color: var(--text-soft);
 }
 
+/* The rail's foot, like a footer: the pages about all the twins. */
+.rail-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .rail-foot {
+    margin: 0 0 0 auto;
+    flex-direction: row;
+  }
+}
+
+/* A Big Five level: three thin segments in one hue, and the word. */
+.trait-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.trait-meter-bars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.trait-meter-bars i {
+  width: 16px;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.trait-meter-bars i.on {
+  background: var(--violet);
+}
+
+.trait-meter-word {
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.trait-meter.unknown .trait-meter-word {
+  color: var(--text-faint);
+}
+
+/* Analytics: tiles for what stands out, then tables with a column per twin. */
+.analytics-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.analytics-tile-label {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.analytics-tile-value {
+  font-family: var(--serif);
+  font-size: 18px;
+  margin: 4px 0 2px;
+}
+
+.analytics-tile-note {
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.analytics-block {
+  margin-bottom: 16px;
+}
+
+.analytics-block h3 {
+  margin-top: 0;
+}
+
+.analytics-scroll {
+  overflow-x: auto;
+}
+
+.analytics-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.analytics-table th,
+.analytics-table td {
+  padding: 9px 12px 9px 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.analytics-table thead th {
+  border-top: none;
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+.analytics-table tbody th {
+  font-weight: 400;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.analytics-table td.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.analytics-table.text td {
+  min-width: 180px;
+  max-width: 320px;
+  color: var(--text-soft);
+}
+
+.analytics-twin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.portrait.tiny {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.analytics-missing {
+  color: var(--text-ghost);
+}
+
+/* Beside the chat: the Big Five at a glance. */
+.personality-card {
+  margin-top: 12px;
+}
+
+.personality-card h3 {
+  margin: 0 0 8px;
+}
+
+.personality-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
 /* The rail says in words where each button goes. */
 .rail-label {
   font-size: 10.5px;

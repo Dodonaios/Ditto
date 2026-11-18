@@ -21,7 +21,8 @@ import { DataView } from "./DataView";
 import { DITTO_BACKDROP, DittoLogo } from "./Ditto";
 import { DittoScene } from "./DittoScene";
 import { EvalView } from "./EvalView";
-import { ColumnsIcon, UsersIcon } from "./Icons";
+import { Analytics } from "./Analytics";
+import { ChartIcon, ColumnsIcon, UsersIcon } from "./Icons";
 import { Persona } from "./Persona";
 import { Profiles } from "./Profiles";
 import { StyleCard } from "./StyleCard";
@@ -281,7 +282,7 @@ function Backdrop() {
   );
 }
 
-type View = "home" | "profile" | "compare";
+type View = "home" | "profile" | "compare" | "analytics";
 
 // The page: a slim sidebar, and one of three screens. The twins, each a profile; one twin,
 // told left to right (raw data, what was learned, the twin, how faithful it is); and two
@@ -436,7 +437,7 @@ export function App() {
           <DittoLogo height={26} />
         </button>
         <button
-          className={"rail-item" + (view !== "compare" ? " active" : "")}
+          className={"rail-item" + (view === "home" || view === "profile" ? " active" : "")}
           onClick={() => goView("home")}
           title="Τα twins σου"
           aria-label="Twins"
@@ -453,6 +454,17 @@ export function App() {
           <ColumnsIcon size={20} />
           <span className="rail-label">Σύγκριση</span>
         </button>
+        <div className="rail-foot">
+          <button
+            className={"rail-item" + (view === "analytics" ? " active" : "")}
+            onClick={() => goView("analytics")}
+            title="Η προσωπικότητα κάθε twin σε νούμερα"
+            aria-label="Analytics"
+          >
+            <ChartIcon size={20} />
+            <span className="rail-label">Analytics</span>
+          </button>
+        </div>
       </nav>
 
       <main className="page">
@@ -474,6 +486,15 @@ export function App() {
               ) : (
                 <Loading lines={4} />
               )}
+            </div>
+          </>
+        )}
+
+        {view === "analytics" && (
+          <>
+            {brand}
+            <div className="stage" key="analytics">
+              <Analytics />
             </div>
           </>
         )}
