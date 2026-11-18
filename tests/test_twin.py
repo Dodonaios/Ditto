@@ -530,3 +530,70 @@ def test_twin_api_before_there_is_a_persona(root):
     assert client.get("/twin").json() == {"available": False}
     assert client.post("/chat", json={"message": "ela"}).json()["reason"] == "no_persona"
     assert client.post("/write", json={"task": "x"}).json()["reason"] == "no_persona"
+
+
+def test_prompt_holds_the_measured_style_for_each_person(root):
+    state = engine.load_state(root, None)
+
+    system = state.system_prompt()
+
+    assert "## Measured in your own messages" in system
+    friend = next(line for line in system.splitlines() if "(id: myrto)" in line)
+    assert "Greek in Latin letters always (100%)" in friend and "emoji never" in friend
+    mother = next(line for line in system.splitlines() if "(id: eleni)" in line)
+    assert "Greek in Latin letters never (0%)" in mother
+    assert "Everyone together" in system
+    assert engine.measured_block(None) == ""  # before the data is split, no numbers
+
+
+def test_the_twin_is_shown_his_own_replies_to_similar_messages(root):
+    state = engine.load_state(root, None)
+    split = load_split(root / "split")
+    train = {
+        m.id
+        for m in read_messages(root / "normalized")
+        if split.in_train(m.conversation_id, m.sequence)
+    }
+
+    replies = state.replies.memories
+    assert replies
+    # Only the train part, and each one is someone's turn, then his reply to it.
+    assert all(line.message_id in train for m in replies for line in m.lines)
+    assert all(not m.lines[0].is_subject and m.lines[-1].is_subject for m in replies)
+
+    llm = FakeLLM()
+    request = engine.ChatRequest(interlocutor="eleni", message="Πότε θα έρθεις για φαγητό;")
+    engine.answer(state, llm, request)
+
+    _system, prompt = llm.calls[-1]
+    block = prompt.split("How you really answered messages like this before")[1]
+    block = block.split("The conversation so far")[0]
+    shown = re.findall(r"^\[e\d+\] a chat with ([^,]+),", block, flags=re.MULTILINE)
+    assert shown and shown[0] == "Ελένη Δελή"  # replies to his mother come first
+    assert "\n  you: " in block
+
+
+def test_the_past_replies_can_be_switched_off(root, monkeypatch):
+    state = engine.load_state(root, None)
+    request = engine.ChatRequest(interlocutor="eleni", message="Πότε θα έρθεις για φαγητό;")
+    assert engine.reply_examples(state, request)
+
+    monkeypatch.setenv("TWIN_EXAMPLES", "off")
+    assert engine.reply_examples(state, request) == []
+
+
+def test_each_twin_has_its_own_picture_address(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    face = root / "face"
+    face.mkdir(exist_ok=True)
+    (face / "portrait.jpg").write_bytes(b"made-up jpeg")
+    (face / "portrait_mask.png").write_bytes(b"made-up png")
+    (face / "face_mesh.json").write_text('{"size": 1, "landmarks": []}', encoding="utf-8")
+    monkeypatch.setattr(twin_app, "_profile", lambda: "twin-abc123")
+
+    found = TestClient(twin_app.app).get("/face").json()
+
+    # Otherwise the browser keeps the last twin's picture after a switch.
+    assert found["portrait"] == "/api/face/portrait.jpg?profile=twin-abc123"
+    assert found["mask"] == "/api/face/portrait_mask.png?profile=twin-abc123"
