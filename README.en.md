@@ -253,6 +253,8 @@ docker compose --env-file .env.example up --build
 
 The replay test takes `--limit 20` to use fewer cases and `--no-judge` to skip the judge.
 
+It also runs from the page, in the Fidelity step. First the page shows how many replies will be tested, how many LLM calls it will make, and roughly what it will cost. You can choose whether the judge runs, and run a quick test of 5 replies. It runs in the background, one test at a time, with a progress bar. The result is written to the twin's `reports` volume, in a separate folder for each twin, and the data stays read-only.
+
 ### Training the LoRA
 
 This runs on a machine with an NVIDIA card. It is sized for 8 GB of GPU memory (an RTX 3060 Ti, for example) and 16 GB of RAM or more. It needs about 40 GB of free disk for the images and Krikri.
