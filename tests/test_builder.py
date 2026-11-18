@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from psy_fake import profile_for
 
 import ditto_llm
 from ditto_analyze import analyzer
@@ -28,6 +29,7 @@ from ditto_schema.persona import (
     Preference,
     StyleProfile,
 )
+from ditto_schema.psychometrics import PsychometricSections
 
 REPO = Path(__file__).resolve().parent.parent
 PERSONA = REPO / "demo" / "persona"
@@ -42,6 +44,8 @@ class FakeLLM:
     name = "fake:test"
 
     def structured(self, system, prompt, schema, effort="high"):
+        if schema is PsychometricSections:
+            return profile_for(prompt)
         refs = re.findall(r"\[(m\d+)\]", prompt)[:2]
         return PersonaSections(
             knowledge=[KnowledgeItem(topic="δουλειά", statement="Γράφει backend.", evidence=refs)],
@@ -334,16 +338,27 @@ def test_demo_build_from_the_page(client, tmp_path, monkeypatch):
     assert (work / "raw" / "whatsapp").is_dir()  # the demo's exports, copied in
 
     estimate = client.get("/estimate").json()
-    assert estimate["calls"] == 1 and estimate["input_tokens"] > 1000 and estimate["usd"] is None
+    # The Persona Model and the psychometric profile: one call each.
+    assert estimate["calls"] == 2 and estimate["input_tokens"] > 1000 and estimate["usd"] is None
+    assert estimate["psychometrics"]["calls"] == 1
     assert client.post("/analyze").status_code == 409  # no key
 
     monkeypatch.setattr(ditto_llm, "from_env", lambda: FakeLLM())
     client.post("/analyze")
     analysis = finished(client)["steps"][0]
     assert analysis["state"] == "done" and analysis["report"]["model"] == "fake:test"
-    assert analysis["progress"] == {"done": 1, "total": 1}  # the page's progress bar
+    assert analysis["progress"] == {"done": 2, "total": 2}  # the page's progress bar
     snapshot = json.loads((work / "analysis" / "mind_snapshot.json").read_text(encoding="utf-8"))
     assert snapshot["knowledge"]
+    assert (work / "analysis" / "psychometrics.json").is_file()
+
+    # Only the profile, for a twin analysed before it existed.
+    (work / "analysis" / "psychometrics.json").unlink()
+    client.post("/psychometrics")
+    profile = finished(client)["steps"][0]
+    assert profile["name"] == "psychometrics" and profile["state"] == "done"
+    assert profile["report"] == {"model": "fake:test", "traits": 1, "situations": 1}
+    assert (work / "analysis" / "psychometrics.json").is_file()
 
 
 def test_own_data_is_uploaded_and_scanned(client, tmp_path, monkeypatch):

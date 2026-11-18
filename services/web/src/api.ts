@@ -37,6 +37,21 @@ export type PersonaItem = {
 
 export type SectionKey = "knowledge" | "style" | "preferences" | "decision_patterns";
 
+// The psychometric profile: a short Big Five and a few situations, each with its evidence.
+// For people to read; the twin never sees it.
+export type Certainty = "low" | "medium" | "high";
+export type TraitRow = {
+  trait: string;
+  level: "low" | "medium" | "high" | "unknown";
+  certainty: Certainty;
+  statement: string;
+  evidence: Excerpt[];
+};
+export type SituationRow = { situation: string; answer: string; certainty: Certainty; evidence: Excerpt[] };
+export type PsychometricsResponse =
+  | { available: false }
+  | { available: true; generated_by: string; traits: TraitRow[]; situations: SituationRow[] };
+
 export type PersonaResponse =
   | { available: false }
   | {

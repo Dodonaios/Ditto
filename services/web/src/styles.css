@@ -1878,6 +1878,35 @@ html[data-motion="swap"]::view-transition-new(stage) {
   vertical-align: middle;
 }
 
+/* The psychometric profile (Persona.tsx): a level as three dots. */
+.trait-level {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 10px 0 6px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+
+.trait-level i {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+
+.trait-level i.on {
+  background: var(--violet);
+}
+
+.trait-level span {
+  margin-left: 6px;
+}
+
+.trait-level.unknown span {
+  color: var(--text-faint);
+}
+
 /* The replay test, run from the Fidelity page (RunPanel in EvalView.tsx). */
 .run-panel {
   display: flex;

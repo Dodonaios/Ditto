@@ -22,6 +22,7 @@ from ditto_schema.io import (
 )
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
+from ditto_schema.psychometrics import load_profile
 
 from . import __version__, eval_jobs, lora_engine, pick, style
 from .engine import ChatRequest, StateCache, WriteRequest, answer, baseline, write
@@ -145,6 +146,37 @@ def footprint() -> dict:
 EXCERPT_CHARS = 400
 
 
+def _excerpts(wanted: set[str], split) -> dict[str, dict]:
+    """The messages behind some findings, as the page shows them. Evidence comes from the
+    train part only; anything else is not shown."""
+    normalized = data_root() / "normalized"
+    conversations = {c.conversation_id: c for c in read_conversations(normalized)}
+    excerpts: dict[str, dict] = {}
+    for message in read_messages(normalized):
+        if message.id in wanted and split.in_train(message.conversation_id, message.sequence):
+            conversation = conversations[message.conversation_id]
+            text = message_text(message)
+            excerpts[message.id] = {
+                "id": message.id,
+                "source": conversation.source,
+                "title": conversation.title,
+                "author": message.author,
+                "is_subject": message.is_subject,
+                "timestamp": message.timestamp.isoformat(),
+                "text": text[:EXCERPT_CHARS] + ("…" if len(text) > EXCERPT_CHARS else ""),
+            }
+    return excerpts
+
+
+def _with_excerpts(items: list, excerpts: dict[str, dict]) -> list[dict]:
+    out = []
+    for item in items:
+        row = item.model_dump()
+        row["evidence"] = [excerpts[i] for i in item.evidence if i in excerpts]
+        out.append(row)
+    return out
+
+
 @app.get("/persona")
 def persona() -> dict:
     """The Persona Model, with the messages that support each item written out.
@@ -158,31 +190,10 @@ def persona() -> dict:
         return {"available": False}
 
     wanted = {message_id for item in model.items() for message_id in item.evidence}
-    normalized = data_root() / "normalized"
-    conversations = {c.conversation_id: c for c in read_conversations(normalized)}
-    excerpts: dict[str, dict] = {}
-    for message in read_messages(normalized):
-        # Evidence comes from the train part only; anything else is not shown.
-        if message.id in wanted and split.in_train(message.conversation_id, message.sequence):
-            conversation = conversations[message.conversation_id]
-            text = message_text(message)
-            excerpts[message.id] = {
-                "id": message.id,
-                "source": conversation.source,
-                "title": conversation.title,
-                "author": message.author,
-                "is_subject": message.is_subject,
-                "timestamp": message.timestamp.isoformat(),
-                "text": text[:EXCERPT_CHARS] + ("…" if len(text) > EXCERPT_CHARS else ""),
-            }
+    excerpts = _excerpts(wanted, split)
 
     def with_excerpts(items: list) -> list[dict]:
-        out = []
-        for item in items:
-            row = item.model_dump()
-            row["evidence"] = [excerpts[i] for i in item.evidence if i in excerpts]
-            out.append(row)
-        return out
+        return _with_excerpts(items, excerpts)
 
     return {
         "available": True,
@@ -195,6 +206,24 @@ def persona() -> dict:
             "preferences": with_excerpts(model.preferences),
             "decision_patterns": with_excerpts(model.decision_patterns),
         },
+    }
+
+
+@app.get("/psychometrics")
+def psychometrics() -> dict:
+    """The psychometric profile, with the messages behind each estimate. For people to read:
+    the twin never sees it (PLAN.md 3.3)."""
+    profile = load_profile(data_root() / "analysis")
+    split = load_split(data_root() / "split")
+    if profile is None or split is None:
+        return {"available": False}
+    wanted = {i for item in [*profile.traits, *profile.situations] for i in item.evidence}
+    excerpts = _excerpts(wanted, split)
+    return {
+        "available": True,
+        "generated_by": profile.generated_by,
+        "traits": _with_excerpts(profile.traits, excerpts),
+        "situations": _with_excerpts(profile.situations, excerpts),
     }
 
 

@@ -128,6 +128,7 @@ Shared code: `shared/schema` (data schema, split, Persona Model, the protocol fo
 1. Exports become conversations and messages in a common schema. Each person has the same id across all sources.
 2. The last 10% of every dialog is set aside, once. No later step sees it, except the evaluation.
 3. An LLM reads the rest and writes the Persona Model. Every item must point at messages that exist, or it is rejected. This keeps the twin from learning stereotypes as facts. In the style it also records the person's "moves": what they do again and again in a reply, such as "closes with a short instruction".
+   Beside the Persona Model a short **psychometric profile** is written: a Big Five, and what the person does in six common situations (when someone is late, when they are criticised, and so on). Every estimate has a certainty and the messages that show it, or it stays "unknown". It is only for people to read: the twin never sees it and it is not used in training, so that a label does not become the way the twin behaves. No diagnoses.
    The style is also measured in numbers, without an LLM, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals. The numbers are given to the twin along with the Persona Model. A description says "short"; the numbers say how short.
 4. The same messages become memory: short stretches of conversation, recalled by hybrid search. A multilingual embedding model finds similar meaning, and a phonetic word match handles greeklish.
    The person's replies in chats are also kept, each with the message it answers. On every turn the twin sees a few of them, to messages like the one it was sent, from the same person first. It takes their tone and moves from them, not their facts.
@@ -244,6 +245,7 @@ docker compose --env-file .env.example up --build
 | Ingest your own data | `docker compose run --rm ingest run` |
 | Split (once, and again when new data arrives) | `docker compose run --rm dataset split` |
 | Persona Model for your own data (needs an LLM key, costs money) | `docker compose run --rm analyze run` |
+| Only the psychometric profile, for a Persona Model built before it existed | `docker compose run --rm analyze psychometrics` |
 | Persona Model of the synthetic persona, from scratch (needs an LLM key) | `docker compose run --rm demo-analyze run` |
 | Replay test with a baseline (needs an LLM key, costs money) | `docker compose run --rm eval replay` |
 | Dialog dataset for the LoRA | `docker compose run --rm dataset build` |

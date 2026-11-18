@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
+from psy_fake import profile_for
 
 import ditto_llm
 from ditto_analyze import analyzer
@@ -21,6 +22,7 @@ from ditto_schema.persona import (
     Preference,
     StyleProfile,
 )
+from ditto_schema.psychometrics import PsychometricSections
 from ditto_twin import engine
 from ditto_twin.greeklish import is_latin_script, phonetic_key, to_greek
 from ditto_twin.memory import CACHE_FILE, WINDOW_LINES, MemoryIndex, build_memories
@@ -38,6 +40,8 @@ class FakeLLM:
         self.calls: list[tuple[str, str]] = []
 
     def structured(self, system, prompt, schema, effort="high"):
+        if schema is PsychometricSections:
+            return profile_for(prompt)
         self.calls.append((system, prompt))
         if schema is PersonaSections:
             refs = re.findall(r"\[(m\d+)\]", prompt)[:2]

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from psy_fake import profile_for
 
 import ditto_llm
 from ditto_analyze import analyzer
@@ -26,6 +27,7 @@ from ditto_schema.persona import (
     load_persona,
 )
 from ditto_schema.protocol import MESSAGE_BREAK, join_turn, split_turn
+from ditto_schema.psychometrics import PsychometricSections
 
 REPO = Path(__file__).resolve().parent.parent
 PERSONA = REPO / "demo" / "persona"
@@ -40,6 +42,8 @@ class FakeLLM:
         self.prompts: list[str] = []
 
     def structured(self, system, prompt, schema):
+        if schema is PsychometricSections:
+            return profile_for(prompt)
         self.prompts.append(prompt)
         refs = re.findall(r"\[(m\d+)\]", prompt)[:3] or re.findall(r'"(m\d+)"', prompt)[:3]
         return PersonaSections(
@@ -172,6 +176,12 @@ def test_analyze_run_needs_a_key_and_restore_fills_in(root, tmp_path, monkeypatc
     assert analyze_main(["restore"]) == 0  # an existing analysis is never overwritten
     assert load_persona(root / "analysis").generated_by == "fake:test"
 
+    # A profile made after the Persona Model is restored on its own.
+    shutil.move(root / "analysis" / "psychometrics.json", prebuilt / "psychometrics.json")
+    assert analyze_main(["restore"]) == 0
+    assert (root / "analysis" / "psychometrics.json").is_file()
+    assert load_persona(root / "analysis").generated_by == "fake:test"
+
 
 def test_twin_serves_the_persona_with_its_evidence(root):
     from ditto_twin.app import app
@@ -187,6 +197,42 @@ def test_twin_serves_the_persona_with_its_evidence(root):
     assert item["pattern"] == "Φτηνό πείραμα."
     assert len(item["evidence"]) == 3
     assert all(excerpt["text"] and excerpt["source"] for excerpt in item["evidence"])
+
+
+def test_the_psychometric_profile_keeps_only_what_the_messages_show(root):
+    from ditto_schema.psychometrics import SITUATIONS, TRAITS, load_profile
+
+    analyzer.run(root, FakeLLM())
+    profile = load_profile(root / "analysis")
+
+    # One item per trait and per situation, always in the same order.
+    assert [item.trait for item in profile.traits] == list(TRAITS)
+    assert [item.situation for item in profile.situations] == list(SITUATIONS)
+    traits = {item.trait: item for item in profile.traits}
+    messages = {m.id for m in read_messages(root / "normalized")}
+    assert traits["conscientiousness"].level == "high"
+    assert set(traits["conscientiousness"].evidence) <= messages  # real ids, not references
+    # Evidence that is not in the footprint, or none at all: unknown.
+    assert traits["neuroticism"].level == "unknown" and not traits["neuroticism"].evidence
+    assert traits["openness"].level == "unknown"
+    assert [item.situation for item in profile.situations if item.answer] == ["someone_is_late"]
+
+
+def test_the_twin_shows_the_profile_but_never_uses_it(root):
+    from ditto_twin import engine
+    from ditto_twin.app import app
+
+    client = TestClient(app)
+    assert client.get("/psychometrics").json() == {"available": False}
+
+    analyzer.run(root, FakeLLM())
+    body = client.get("/psychometrics").json()
+
+    assert body["available"] and body["generated_by"] == "fake:test"
+    late = body["situations"][0]
+    assert late["answer"] == "Ξεκινά χωρίς αυτόν." and late["evidence"][0]["text"]
+    system = engine.load_state(root, None).system_prompt()
+    assert "Ξεκινά χωρίς αυτόν" not in system and "Κλείνει τα πάντα" not in system
 
 
 # --- LLM interface ------------------------------------------------------------

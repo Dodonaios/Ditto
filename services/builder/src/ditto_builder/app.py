@@ -175,10 +175,22 @@ def estimate() -> dict:
     except FileNotFoundError as error:
         raise HTTPException(409, "Χτίσε πρώτα τα δωρεάν βήματα.") from error
     name = _llm_name()
-    cost = (
-        ditto_llm.cost_usd(name, counts["input_tokens"], counts["output_tokens"]) if name else None
-    )
-    return {**counts, "llm": name, "usd": None if cost is None else round(cost, 4)}
+
+    def usd(found: dict) -> float | None:
+        cost = (
+            ditto_llm.cost_usd(name, found["input_tokens"], found["output_tokens"])
+            if name
+            else None
+        )
+        return None if cost is None else round(cost, 4)
+
+    profile = counts.pop("psychometrics")
+    return {
+        **counts,
+        "llm": name,
+        "usd": usd(counts),
+        "psychometrics": {**profile, "usd": usd(profile)},
+    }
 
 
 @app.post("/analyze")
@@ -186,6 +198,14 @@ def analyze() -> dict:
     if _llm_name() is None:
         raise HTTPException(409, "Δεν υπάρχει κλειδί LLM στο .env.")
     return _start(["analyze"])
+
+
+@app.post("/psychometrics")
+def psychometrics() -> dict:
+    """Only the psychometric profile, for a twin whose Persona Model was built before it."""
+    if _llm_name() is None:
+        raise HTTPException(409, "Δεν υπάρχει κλειδί LLM στο .env.")
+    return _start(["psychometrics"])
 
 
 @app.get("/status")
