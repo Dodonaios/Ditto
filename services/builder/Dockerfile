@@ -24,6 +24,11 @@ RUN pip install --no-cache-dir -r /app/requirements-face.txt \
 COPY services/face/fetch_models.py /app/fetch_models.py
 RUN python /app/fetch_models.py /opt/face-models
 
+# bsdtar (libarchive-tools) unpacks .rar uploads. After the layers shared with the face image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libarchive-tools \
+    && rm -rf /var/lib/apt/lists/*
+
 # Every pipeline step the page can start, as the same packages the command line uses.
 COPY shared/schema /app/shared/schema
 COPY shared/llm /app/shared/llm

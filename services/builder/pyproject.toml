@@ -18,6 +18,8 @@ dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",
     "python-multipart>=0.0.18,<1",
+    # Reads .rar uploads; decompressing needs a tool (bsdtar from libarchive-tools, unrar or 7z).
+    "rarfile>=4.2,<5",
 ]
 
 [tool.setuptools.packages.find]

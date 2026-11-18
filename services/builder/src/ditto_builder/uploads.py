@@ -6,14 +6,16 @@ person took part in (as with a WhatsApp chat, a conversation reaches the twin on
 everyone in it has consented). Photos and videos sent in messages, message requests,
 and the details of the account stay in the upload and are dropped with it.
 
-Zip files are opened defensively: no paths outside the target folder, no links,
-and limits on how much may come out of them.
+Zip and rar files are opened defensively: no paths outside the target folder, no
+links, and limits on how much may come out of them.
 """
 
 import re
 import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
+
+import rarfile
 
 KINDS = ("auto", "whatsapp", "email", "instagram", "facebook", "documents", "notes")
 
@@ -30,6 +32,7 @@ FOLDERS = {
 PHOTOS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 TEXTS = {".txt", ".md"}
 DOCUMENTS = {".docx", ".pdf", ".txt", ".md"}
+ARCHIVES = {".zip", ".rar"}
 
 MAX_UNPACKED = 4 * 1024**3  # bytes that may come out of one zip
 MAX_ENTRIES = 50_000
@@ -101,9 +104,10 @@ def _keep(kind: str, name: str) -> bool:
     return suffix in DOCUMENTS
 
 
-# The first bytes of archives that are not zip, though they are sometimes named .zip
-# (WinRAR's "Add to archive" makes a RAR even when the name ends in .zip).
-_NOT_ZIP = {b"Rar!": "this is a RAR, not a zip", b"7z\xbc\xaf": "this is a 7z, not a zip"}
+# The first bytes of archives that are not zip, though they are sometimes named .zip.
+# A RAR is not among them: it is read as a RAR, whatever its name (WinRAR's "Add to
+# archive" makes a RAR even when the name ends in .zip).
+_NOT_ZIP = {b"7z\xbc\xaf": "this is a 7z, not a zip"}
 
 
 def _not_a_zip(archive: Path) -> UploadError:
@@ -115,29 +119,59 @@ def _not_a_zip(archive: Path) -> UploadError:
     return UploadError("not a valid zip")
 
 
+def _is_link(entry: zipfile.ZipInfo | rarfile.RarInfo) -> bool:
+    """A symbolic link, or in a rar any entry that points elsewhere instead of holding data."""
+    if isinstance(entry, rarfile.RarInfo):
+        return entry.is_symlink() or getattr(entry, "file_redir", None) is not None
+    return (entry.external_attr >> 16) & 0o170000 == 0o120000
+
+
 def unpack(archive: Path, kind: str, raw: Path) -> dict:
-    """Unpack what is useful from a zip into raw/<folder>/<name of the zip>/."""
+    """Unpack what is useful from a zip or a rar into raw/<folder>/<name of the archive>/."""
+    if rarfile.is_rarfile(archive):
+        try:
+            # strict: a damaged rar is refused, not read as far as it goes.
+            with rarfile.RarFile(archive, errors="strict") as bundle:
+                if bundle.needs_password():
+                    raise UploadError("the rar needs a password")
+                return _unpack(bundle, archive, kind, raw)
+        except rarfile.PasswordRequired as error:
+            raise UploadError("the rar needs a password") from error
+        except rarfile.RarCannotExec as error:
+            raise UploadError("no tool to open rar files") from error
+        except rarfile.Error as error:
+            raise UploadError("the rar could not be read") from error
     if not zipfile.is_zipfile(archive):
+        if archive.suffix.lower() == ".rar":
+            raise UploadError("the rar could not be read")
         raise _not_a_zip(archive)
     with zipfile.ZipFile(archive) as bundle:
-        entries = [entry for entry in bundle.infolist() if not entry.is_dir()]
-        if len(entries) > MAX_ENTRIES:
-            raise UploadError("too many files in the zip")
-        if kind == "auto":
-            kind = zip_kind([entry.filename for entry in entries])
-        wanted = [entry for entry in entries if _keep(kind, entry.filename)]
-        if sum(entry.file_size for entry in wanted) > MAX_UNPACKED:
-            raise UploadError("the zip unpacks to too much data")
-        target = raw / FOLDERS[kind] / safe_name(archive.stem)
-        written = 0
-        for entry in wanted:
-            if (entry.external_attr >> 16) & 0o170000 == 0o120000:
-                continue  # a symbolic link
-            destination = _inside(target, entry.filename)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            with bundle.open(entry) as source, destination.open("wb") as out:
-                shutil.copyfileobj(source, out)
-            written += 1
+        return _unpack(bundle, archive, kind, raw)
+
+
+def _unpack(bundle: zipfile.ZipFile | rarfile.RarFile, archive: Path, kind: str, raw: Path) -> dict:
+    entries = [entry for entry in bundle.infolist() if not entry.is_dir()]
+    if len(entries) > MAX_ENTRIES:
+        raise UploadError("too many files in the zip")
+    if kind == "auto":
+        kind = zip_kind([entry.filename for entry in entries])
+    wanted = [entry for entry in entries if _keep(kind, entry.filename)]
+    if sum(entry.file_size for entry in wanted) > MAX_UNPACKED:
+        raise UploadError("the zip unpacks to too much data")
+    if isinstance(bundle, rarfile.RarFile) and any(
+        entry.compress_type != rarfile.RAR_M0 for entry in wanted
+    ):
+        rarfile.tool_setup()  # compressed entries need an unrar tool: fail before writing
+    target = raw / FOLDERS[kind] / safe_name(archive.stem)
+    written = 0
+    for entry in wanted:
+        if _is_link(entry):
+            continue
+        destination = _inside(target, entry.filename)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with bundle.open(entry) as source, destination.open("wb") as out:
+            shutil.copyfileobj(source, out)
+        written += 1
     return {"kind": kind, "files": written, "dropped": len(entries) - len(wanted)}
 
 
@@ -146,7 +180,7 @@ def place(upload: Path, name: str, kind: str, raw: Path) -> dict:
     if kind not in KINDS:
         raise UploadError("unknown kind")
     suffix = Path(name).suffix.lower()
-    if suffix == ".zip":
+    if suffix in ARCHIVES:
         return unpack(upload, kind, raw)
     if kind == "auto":
         if suffix == ".mbox":

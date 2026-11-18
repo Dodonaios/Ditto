@@ -70,10 +70,10 @@ const RAW_LABELS: Record<string, string> = {
 
 const KIND_LABELS: Record<string, string> = {
   auto: "Αυτόματα",
-  whatsapp: "WhatsApp (.txt ή .zip)",
-  email: "Email (.mbox ή Takeout .zip)",
-  instagram: "Instagram (.zip)",
-  facebook: "Facebook (.zip)",
+  whatsapp: "WhatsApp (.txt, .zip ή .rar)",
+  email: "Email (.mbox ή Takeout .zip/.rar)",
+  instagram: "Instagram (.zip ή .rar)",
+  facebook: "Facebook (.zip ή .rar)",
   documents: "Έγγραφα",
   notes: "Σημειώσεις",
 };
@@ -90,10 +90,12 @@ const STATE_MARKS: Record<StepView["state"], string> = {
 const UPLOAD_REASONS: Record<string, string> = {
   "unknown file type": "δεν αναγνωρίστηκε τι είδους αρχείο είναι",
   "this file does not fit that kind": "δεν ταιριάζει στο είδος που διάλεξες",
-  "unsafe path": "το zip έχει αρχεία με ύποπτες διαδρομές",
-  "too many files in the zip": "το zip έχει πάρα πολλά αρχεία",
-  "the zip unpacks to too much data": "το zip ανοίγει σε πάρα πολλά δεδομένα",
-  "this is a RAR, not a zip": "είναι RAR, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
+  "unsafe path": "το zip/rar έχει αρχεία με ύποπτες διαδρομές",
+  "too many files in the zip": "το zip/rar έχει πάρα πολλά αρχεία",
+  "the zip unpacks to too much data": "το zip/rar ανοίγει σε πάρα πολλά δεδομένα",
+  "the rar needs a password": "το rar έχει κωδικό",
+  "no tool to open rar files": "λείπει το εργαλείο που ανοίγει .rar (bsdtar, unrar ή 7z)",
+  "the rar could not be read": "το rar δεν διαβάστηκε (χαλασμένο ή χωρισμένο σε κομμάτια)",
   "this is a 7z, not a zip": "είναι 7z, όχι zip: φτιάξ' το ξανά ως zip (δεξί κλικ → Αποστολή προς → Συμπιεσμένος φάκελος)",
   "not a valid zip": "δεν είναι έγκυρο zip: ίσως δεν είχε τελειώσει η συμπίεση, ή χάλασε",
 };
@@ -239,7 +241,7 @@ function DataScreen({
             }}
             onClick={() => picker.current?.click()}
           >
-            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία ή zip"}</div>
+            <div className="drop-title">{busy ? "Ανεβαίνει…" : "Σύρε εδώ αρχεία, zip ή rar"}</div>
             <div className="hint" style={{ margin: 0 }}>
               ή πάτα για να τα διαλέξεις
             </div>
