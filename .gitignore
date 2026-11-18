@@ -12,9 +12,26 @@ models/
 *.arrow
 mind_snapshot.json
 behavior_architecture.md
-# Μόνη εξαίρεση: το Persona Model του συνθετικού παραδείγματος, που είναι επινοημένο
+# Και ό,τι άλλο γράφει η pipeline για έναν άνθρωπο: μηνύματα, λίστα συναίνεσης, split,
+# ψυχομετρικό, τεστ πιστότητας, διορθώσεις, μνήμη, πρόσωπο.
+conversations.jsonl
+messages.jsonl
+participants.json
+people.json
+split.json
+psychometrics.json
+replay_report.json
+corrections.jsonl
+embeddings.npz
+portrait.jpg
+portrait_mask.png
+face_mesh.json
+# Μόνη εξαίρεση: τα αρχεία του συνθετικού παραδείγματος, που είναι επινοημένα
 !demo/persona/analysis/mind_snapshot.json
 !demo/persona/analysis/behavior_architecture.md
+!demo/persona/analysis/psychometrics.json
+!demo/persona/eval/replay_report.json
+!demo/persona/consent/people.json
 
 # Έξοδοι της pipeline για το συνθετικό παράδειγμα (docker compose up χωρίς .env)
 .demo-out/

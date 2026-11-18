@@ -19,6 +19,23 @@ FORBIDDEN_DIRS = {"data", "models"}
 FORBIDDEN_NAMES = {"mind_snapshot.json", "behavior_architecture.md", "settings.local.json"}
 # The synthetic persona's Persona Model is invented, like everything in demo/: it may be tracked.
 DEMO_ANALYSIS = "demo/persona/analysis"
+# The other files the pipeline writes about a person: their messages, consent list, split,
+# profile, replay tests, corrections, memory and face. Only the synthetic persona's may be tracked.
+PERSONAL_NAMES = {
+    "conversations.jsonl",
+    "messages.jsonl",
+    "participants.json",
+    "people.json",
+    "split.json",
+    "psychometrics.json",
+    "replay_report.json",
+    "corrections.jsonl",
+    "embeddings.npz",
+    "portrait.jpg",
+    "portrait_mask.png",
+    "face_mesh.json",
+}
+DEMO_PERSONA = "demo/persona/"
 FORBIDDEN_SUFFIXES = {
     ".safetensors",
     ".gguf",
@@ -51,6 +68,8 @@ def forbidden_reason(path: str) -> str | None:
         return "env file (only .env.example may be tracked)"
     if p.name in FORBIDDEN_NAMES and p.parent.as_posix() != DEMO_ANALYSIS:
         return "personal or machine-specific file"
+    if p.name in PERSONAL_NAMES and not p.as_posix().startswith(DEMO_PERSONA):
+        return "personal data the pipeline writes (only the synthetic persona's may be tracked)"
     if p.suffix.lower() in FORBIDDEN_SUFFIXES:
         return f"model or dataset file ({p.suffix})"
     return None

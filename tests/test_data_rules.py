@@ -40,6 +40,12 @@ def is_ignored(path: str) -> bool:
         ".env.local",
         ".env.production",
         ".claude/settings.local.json",
+        "anywhere/analysis/psychometrics.json",
+        "anywhere/eval/replay_report.json",
+        "anywhere/memory/corrections.jsonl",
+        "anywhere/face/portrait.jpg",
+        "anywhere/normalized/messages.jsonl",
+        "anywhere/consent/people.json",
     ],
 )
 def test_gitignore_covers_data_models_and_keys(path):
@@ -54,6 +60,9 @@ def test_gitignore_covers_data_models_and_keys(path):
         "services/ingest/Dockerfile",
         "demo/persona/analysis/mind_snapshot.json",
         "demo/persona/analysis/behavior_architecture.md",
+        "demo/persona/analysis/psychometrics.json",
+        "demo/persona/eval/replay_report.json",
+        "demo/persona/consent/people.json",
     ],
 )
 def test_gitignore_keeps_normal_files(path):
@@ -74,6 +83,12 @@ def test_gitignore_keeps_normal_files(path):
         ".claude/settings.local.json",
         "out/adapter.safetensors",
         "x.GGUF",
+        "twin-abc123/analysis/psychometrics.json",
+        "somewhere/eval/replay_report.json",
+        "memory/corrections.jsonl",
+        "face/portrait.jpg",
+        "normalized/conversations.jsonl",
+        "consent/people.json",
     ],
 )
 def test_guard_rejects_forbidden_paths(path):
