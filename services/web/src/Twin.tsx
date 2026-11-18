@@ -36,6 +36,9 @@ type EngineKey = "llm" | "lora" | "both";
 // One bubble on screen. A turn of the twin is several bubbles that share an answer number.
 type Bubble = { role: "them" | "twin"; text: string; answer?: number };
 
+// What chat and decision each keep while the other one is on screen.
+type Thread = { bubbles: Bubble[]; whys: (Why | null)[]; selected: number | null };
+
 // Who can be picked: chat contacts in the chat, the decision and a message; email contacts
 // only for an email.
 function contactsFor(people: Interlocutor[], mode: Mode, kind: Kind): Interlocutor[] {
@@ -221,6 +224,8 @@ export function Twin({
   const [mode, setMode] = useState<Mode>("chat");
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [whys, setWhys] = useState<(Why | null)[]>([]);
+  // The conversation of chat or decision while the other one is on screen.
+  const [shelved, setShelved] = useState<Partial<Record<Mode, Thread>>>({});
   // With a LoRA server and an LLM key, the twin answers with both: the LoRA proposes, the LLM picks.
   const [engine, setEngine] = useState<EngineKey>(() =>
     info.available && info.lora && info.can_answer ? "both" : "llm",
@@ -336,6 +341,7 @@ export function Twin({
     setWhys([]);
     setSelected(null);
     setProblem(null);
+    setShelved({});
   }
 
   // The person chosen stays if they are in the list of what comes next; otherwise the first one
@@ -346,12 +352,24 @@ export function Twin({
     if (!list.some((person) => person.id === interlocutor)) setInterlocutor(list[0]?.id ?? "");
   }
 
-  // Into or out of write mode the screen changes: start again. Chat and decision share it.
+  // Into or out of write mode the screen changes: start again. Chat and decision each keep
+  // their own conversation, found again on coming back to it.
   function changeMode(next: Mode) {
+    if (next === mode) return;
     if ((next === "write") !== (mode === "write")) {
       keepContact(next, kind);
       reset(() => setMode(next));
-    } else setMode(next);
+      return;
+    }
+    // While the twin is answering, its answer belongs to the conversation on screen.
+    if (busy) return;
+    const back = shelved[next];
+    setShelved((all) => ({ ...all, [mode]: { bubbles, whys, selected } }));
+    setBubbles(back?.bubbles ?? []);
+    setWhys(back?.whys ?? []);
+    setSelected(back?.selected ?? null);
+    setProblem(null);
+    setMode(next);
   }
 
   const contacts = contactsFor(info.interlocutors, mode, kind);
@@ -415,11 +433,16 @@ export function Twin({
               </div>
             )}
             <div className="mode" role="group" aria-label="Λειτουργία">
-              <button className={mode === "chat" ? "active" : ""} onClick={() => changeMode("chat")}>
+              <button
+                className={mode === "chat" ? "active" : ""}
+                disabled={busy && mode === "decision"}
+                onClick={() => changeMode("chat")}
+              >
                 Chat
               </button>
               <button
                 className={mode === "decision" ? "active" : ""}
+                disabled={busy && mode === "chat"}
                 onClick={() => changeMode("decision")}
               >
                 Απόφαση

@@ -828,6 +828,12 @@ details.evidence[open] > summary::before {
   color: var(--violet-text);
 }
 
+/* Chat or decision while the twin answers in the other one. */
+.mode button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .messages {
   flex: 1;
   padding: 16px;
