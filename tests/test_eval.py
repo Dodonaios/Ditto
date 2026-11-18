@@ -4,6 +4,7 @@ import io
 import json
 import re
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ from ditto_schema.persona import (
     StyleProfile,
 )
 from ditto_schema.protocol import MESSAGE_BREAK
-from ditto_twin import engine, lora_engine, pick
+from ditto_twin import engine, eval_jobs, lora_engine, pick
 
 REPO = Path(__file__).resolve().parent.parent
 PERSONA = REPO / "demo" / "persona"
@@ -348,3 +349,86 @@ def test_eval_api_serves_the_report_and_the_demo_copy(root, tmp_path, monkeypatc
 
     replay.run(root, {"same": lambda case: case.reference}, limit=2)
     assert client.get("/eval").json()["cases"] == 2
+
+
+# --- The replay test, run from the page -----------------------------------------
+
+
+def _wait_for_the_run() -> dict:
+    for _ in range(600):
+        if not eval_jobs.status()["running"]:
+            return eval_jobs.status()
+        time.sleep(0.05)
+    raise AssertionError("the replay test did not finish")
+
+
+def test_estimate_counts_the_calls_before_anything_runs(root, monkeypatch):
+    llm = FakeLLM()
+    state = engine.load_state(root, None)
+
+    found = replay.estimate(root, state, "openai:gpt-6-luna", judge=True, limit=4)
+    assert found["cases"] == 4 and found["all_cases"] > 4 and found["split"]
+    assert found["engines"] == ["twin", "baseline"]
+    assert found["calls"] == 4 * 2 + 4  # two engines, then one verdict per case
+    assert found["usd"] > 0
+    assert replay.estimate(root, state, None, judge=False, limit=4)["calls"] == 8
+    assert llm.calls == []  # an estimate asks no model anything
+
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://127.0.0.1:9/v1")
+    found = replay.estimate(root, state, None, judge=True, limit=4)
+    assert found["engines"] == ["twin", "baseline", "lora", "both"]
+    assert found["calls"] == 4 * 3 + 4 * 6  # the LoRA runs on the GPU; six pairs to judge
+    assert found["usd"] is None  # no price without a known model
+
+
+def test_the_page_starts_the_test_and_follows_it(root, monkeypatch):
+    import ditto_llm
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    assert client.get("/eval/estimate").json()["can_run"] is False  # no key yet
+    assert client.post("/eval/run", json={}).json()["reason"] == "no_llm_key"
+
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: FakeLLM())
+    estimate = client.get("/eval/estimate?judge=true&limit=3").json()
+    assert estimate["can_run"] and estimate["cases"] == 3 and estimate["llm"]
+
+    started = client.post("/eval/run", json={"judge": True, "limit": 3}).json()
+    assert started["available"] and started["running"]
+    finished = _wait_for_the_run()
+    assert finished["error"] is None and finished["finished"]
+    assert finished["done"] == finished["total"] == 3 + 3  # three answers, three verdicts
+
+    report = client.get("/eval").json()
+    assert report["cases"] == 3 and report["judge"]["pairs"]["twin vs baseline"]
+    assert (root / "eval" / "replay_report.json").is_file()
+
+
+def test_one_test_at_a_time(root, monkeypatch):
+    import ditto_llm
+    from ditto_twin import app as twin_app
+
+    monkeypatch.setattr(ditto_llm, "from_env", lambda: FakeLLM())
+    monkeypatch.setitem(eval_jobs._status, "running", True)
+    refused = TestClient(twin_app.app).post("/eval/run", json={"judge": False})
+    assert refused.status_code == 409
+
+
+def test_a_failed_test_shows_only_the_kind_of_error(root, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("a message that could quote the data")
+
+    monkeypatch.setattr(replay, "run", broken)
+    state = engine.load_state(root, None)
+    assert eval_jobs.start("demo", root, root / "eval", state, FakeLLM(), True, 2)
+    finished = _wait_for_the_run()
+    assert finished["error"] == "RuntimeError" and not finished["running"]
+
+
+def test_reports_from_the_page_are_kept_per_twin(tmp_path, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    monkeypatch.delenv("DITTO_DATA_ROOT", raising=False)
+    monkeypatch.setenv("DITTO_REPORTS", str(tmp_path / "reports"))
+    assert twin_app.reports_dir("twin-abc123") == tmp_path / "reports" / "twin-abc123"
+    assert twin_app.reports_dir("demo") != twin_app.reports_dir("twin-abc123")

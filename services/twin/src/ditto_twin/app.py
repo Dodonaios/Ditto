@@ -23,7 +23,7 @@ from ditto_schema.io import (
 from ditto_schema.persona import load_persona
 from ditto_schema.protocol import message_text
 
-from . import __version__, lora_engine, pick, style
+from . import __version__, eval_jobs, lora_engine, pick, style
 from .engine import ChatRequest, StateCache, WriteRequest, answer, baseline, write
 from .memory import load_embedder
 
@@ -44,6 +44,14 @@ def data_root() -> Path:
     switching between the synthetic persona and your own data needs no restart."""
     explicit = os.environ.get("DITTO_DATA_ROOT")
     return Path(explicit) if explicit else workspace.root()
+
+
+def reports_dir(which: str | None = None) -> Path:
+    """Where the replay tests run from the page are written: next to the data for one fixed
+    root, otherwise in the twin API's own volume, one folder per twin."""
+    if os.environ.get("DITTO_DATA_ROOT"):
+        return data_root() / "eval"
+    return Path(os.environ.get("DITTO_REPORTS", "/reports")) / (which or workspace.active())
 
 
 def memory_dir(which: str | None = None) -> Path | None:
@@ -190,12 +198,17 @@ def persona() -> dict:
     }
 
 
-def _eval_report(root: Path, kind: str) -> Path | None:
-    report = root / "eval" / "replay_report.json"
-    if not report.is_file() and kind == workspace.DEMO:
-        report = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
-        report = report / "replay_report.json"
-    return report if report.is_file() else None
+REPLAY_REPORT = "replay_report.json"
+
+
+def _eval_report(root: Path, kind: str, profile: str | None = None) -> Path | None:
+    """The newest replay report of a twin: one run from the page, else one run from the
+    command line, else (for the synthetic persona) the one that ships with the repo."""
+    candidates = [reports_dir(profile) / REPLAY_REPORT, root / "eval" / REPLAY_REPORT]
+    if kind == workspace.DEMO:
+        precomputed = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
+        candidates.append(precomputed / REPLAY_REPORT)
+    return next((report for report in candidates if report.is_file()), None)
 
 
 def _card(profile: str, root: Path, kind: str) -> dict:
@@ -210,7 +223,7 @@ def _card(profile: str, root: Path, kind: str) -> dict:
     has_face = (face_dir / "portrait.jpg").is_file() and (face_dir / "face_mesh.json").is_file()
     raw = root / "raw"
     bursts = None
-    evaluated = _eval_report(root, kind)
+    evaluated = _eval_report(root, kind, profile)
     if evaluated is not None:
         try:
             engines = json.loads(evaluated.read_text(encoding="utf-8")).get("engines", {})
@@ -445,7 +458,68 @@ def evaluation() -> dict:
 
     The report of the synthetic persona ships with the repo, so a clean clone can show it.
     """
-    report = _eval_report(data_root(), data_source())
+    report = _eval_report(data_root(), data_source(), _profile())
     if report is None:
         return {"available": False}
     return {"available": True, **json.loads(report.read_text(encoding="utf-8"))}
+
+
+def _profile() -> str | None:
+    return None if os.environ.get("DITTO_DATA_ROOT") else workspace.active()
+
+
+MAX_EVAL_CASES = 200
+
+
+@app.get("/eval/estimate")
+def eval_estimate(judge: bool = True, limit: int | None = None) -> dict:
+    """What a replay test of the twin shown would take and cost, before anyone starts it."""
+    from ditto_eval import replay
+
+    state = twin_state()
+    if state is None:
+        return {"available": False, "reason": "no_persona"}
+    llm = _llm()
+    found = replay.estimate(data_root(), state, llm.name if llm else None, judge, limit)
+    return {
+        "available": True,
+        "profile": _profile() or data_source(),
+        "llm": llm is not None,
+        "can_run": llm is not None and found["cases"] > 0,
+        **found,
+    }
+
+
+class EvalRunRequest(BaseModel):
+    judge: bool = True
+    limit: int | None = None
+
+
+@app.post("/eval/run", response_model=None)
+def eval_run(request: EvalRunRequest) -> dict | Response:
+    """Start the replay test of the twin shown, in the background. It costs money: a person
+    starts it from the page, after the estimate. One run at a time."""
+    state = twin_state()
+    if state is None:
+        return {"available": False, "reason": "no_persona"}
+    llm = _llm()
+    if llm is None:
+        return {"available": False, "reason": "no_llm_key"}
+    from ditto_eval import replay
+
+    if not replay.build_cases(data_root()):
+        return {"available": False, "reason": "no_cases"}
+    limit = None if request.limit is None else max(1, min(request.limit, MAX_EVAL_CASES))
+    profile = _profile() or data_source()
+    started = eval_jobs.start(
+        profile, data_root(), reports_dir(_profile()), state, llm, request.judge, limit
+    )
+    if not started:
+        return Response(status_code=409, content="A replay test is already running.")
+    return {"available": True, **eval_jobs.status()}
+
+
+@app.get("/eval/status")
+def eval_status() -> dict:
+    """Whether a replay test is running, for which twin, and how far it has come."""
+    return eval_jobs.status()

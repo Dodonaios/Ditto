@@ -14,13 +14,15 @@ import random
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
+import ditto_llm
 from ditto_llm import LLM
 from ditto_schema import DIALOG_KINDS, Message, Participants, load_split
 from ditto_schema.io import read_conversations, read_messages, read_participants
 from ditto_schema.protocol import join_turn, message_text, split_turn
-from ditto_twin import engine
+from ditto_twin import engine, lora_engine, pick
 from ditto_twin.engine import BASELINE_SYSTEM, PlainAnswer
 
 from . import judge, metrics
@@ -72,6 +74,8 @@ def _turns(messages: list[Message]) -> list[tuple[Turn, Message]]:
 def build_cases(root: Path) -> list[Case]:
     """Every held-out turn of the subject that answers someone, with what came before it."""
     split = load_split(root / "split")
+    if split is None:
+        return []  # no replies were kept aside: nothing to test against
     by_conversation: dict[str, list[Message]] = defaultdict(list)
     for message in read_messages(root / "normalized"):
         by_conversation[message.conversation_id].append(message)
@@ -138,19 +142,93 @@ def baseline_engine(names: Participants, llm: LLM) -> Engine:
     return answer
 
 
+def engines_for(state: engine.TwinState, llm: LLM) -> dict[str, Engine]:
+    """The engines the test compares: the twin and the baseline, and with a model server
+    the LoRA and the LoRA + LLM too."""
+    engines: dict[str, Engine] = {
+        "twin": twin_engine(state, llm),
+        "baseline": baseline_engine(state.participants, llm),
+    }
+    if lora_engine.endpoint():
+        engines["lora"] = lambda case: lora_engine.answer(state, _request(case))["messages"]
+        engines["both"] = lambda case: pick.answer(state, llm, _request(case))["messages"]
+    return engines
+
+
+# What a run sends, roughly: Greek is about 2.5 characters a token, and each call's answer,
+# with the model's thinking, a few hundred tokens. An upper estimate, shown before it runs.
+CHARS_PER_TOKEN = 2.5
+MEMORY_CHARS = 2500
+
+
+def estimate(
+    root: Path, state: engine.TwinState, llm_name: str | None, judge: bool, limit: int | None
+) -> dict:
+    """How many cases, LLM calls and tokens a run would take, and about what it would cost."""
+    every = build_cases(root)
+    cases = every[:limit] if limit else every
+    names = ["twin", "baseline"] + (["lora", "both"] if lora_engine.endpoint() else [])
+    system = len(state.system_prompt())
+    calls = tokens_in = tokens_out = 0
+    for case in cases:
+        recent = case.context[-engine.HISTORY_TURNS :]
+        context = sum(len(text) for turn in recent for text in turn.messages)
+        per_call = {
+            "twin": (system + MEMORY_CHARS + context, 700),
+            "baseline": (300 + context, 250),
+            "both": (system + MEMORY_CHARS + context + 600, 300),
+        }
+        for name in names:
+            if name in per_call:  # the LoRA runs on the GPU: no LLM call
+                chars, out = per_call[name]
+                calls += 1
+                tokens_in += chars / CHARS_PER_TOKEN
+                tokens_out += out
+        if judge:
+            pairs = len(list(combinations(names, 2)))
+            calls += pairs
+            tokens_in += pairs * (1500 + min(context, 2000)) / CHARS_PER_TOKEN
+            tokens_out += pairs * 300
+    cost = ditto_llm.cost_usd(llm_name, int(tokens_in), int(tokens_out)) if llm_name else None
+    return {
+        "cases": len(cases),
+        "all_cases": len(every),
+        "split": load_split(root / "split") is not None,
+        "engines": names,
+        "calls": calls,
+        "input_tokens": int(tokens_in),
+        "output_tokens": int(tokens_out),
+        "usd": None if cost is None else round(cost, 3),
+    }
+
+
 def run(
     root: Path,
     engines: dict[str, Engine],
     judge_llm: LLM | None = None,
     limit: int | None = None,
     seed: int = 0,
+    out_dir: Path | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
 ) -> dict:
-    """Run the replay test and write root/eval/replay_report.json. Returns the report."""
+    """Run the replay test and write the report to out_dir (root/eval by default).
+    Returns the report. on_progress(done, total) follows the answers, then the verdicts."""
     names = read_participants(root / "normalized")
     cases = build_cases(root)
     if limit and len(cases) > limit:
         cases = random.Random(seed).sample(cases, limit)
+    judging = judge_llm is not None and len(engines) >= 2
+    total = len(cases) + (len(list(combinations(engines, 2))) * len(cases) if judging else 0)
+    done = 0
 
+    def step() -> None:
+        nonlocal done
+        done += 1
+        if on_progress is not None:
+            on_progress(done, total)
+
+    if on_progress is not None:
+        on_progress(0, total)
     rows = []
     for case in cases:
         answers: dict[str, list[str]] = {}
@@ -184,6 +262,7 @@ def run(
                 },
             }
         )
+        step()
 
     report = {
         "subject": names.subject.name,
@@ -198,11 +277,11 @@ def run(
         "judge": None,
         "rows": rows,
     }
-    if judge_llm is not None and len(engines) >= 2 and rows:
-        report["judge"] = judge.run(rows, list(engines), judge_llm, seed)
+    if judging and rows:
+        report["judge"] = judge.run(rows, list(engines), judge_llm, seed, on_step=step)
 
-    out = root / "eval"
-    out.mkdir(exist_ok=True)
+    out = out_dir or root / "eval"
+    out.mkdir(parents=True, exist_ok=True)
     (out / REPORT_FILE).write_text(
         json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )

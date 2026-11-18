@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { getJson } from "./api";
+import { getJson, postJson } from "./api";
 
 type Measures = Record<string, number>;
 type Row = {
@@ -78,25 +78,216 @@ function Bar({ engine, value, label }: { engine: string; value: number | undefin
   );
 }
 
+type Estimate =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      profile: string;
+      llm: boolean;
+      can_run: boolean;
+      split: boolean;
+      cases: number;
+      all_cases: number;
+      engines: string[];
+      calls: number;
+      usd: number | null;
+    };
+
+type RunStatus = {
+  running: boolean;
+  profile: string | null;
+  done: number;
+  total: number;
+  error: string | null;
+  finished: string | null;
+};
+
+// The quick run: enough to see that it works and how it answers, for a few cents.
+const QUICK = 5;
+
+const dollars = (usd: number) =>
+  usd < 0.01
+    ? "< 0,01 $"
+    : `≈ ${usd.toLocaleString("el-GR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+
+// Runs the replay test from the page: what it would cost first, then a button, then progress.
+// It runs in the twin API, in the background, so leaving the page does not stop it.
+function RunPanel({ hasReport, onFinished }: { hasReport: boolean; onFinished: () => void }) {
+  const [open, setOpen] = useState(!hasReport);
+  const [judge, setJudge] = useState(true);
+  const [quick, setQuick] = useState(false);
+  const [estimate, setEstimate] = useState<Estimate | null>(null);
+  const [status, setStatus] = useState<RunStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    getJson<RunStatus>("/api/eval/status")
+      .then(setStatus)
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const query = `judge=${judge}` + (quick ? `&limit=${QUICK}` : "");
+    getJson<Estimate>(`/api/eval/estimate?${query}`)
+      .then(setEstimate)
+      .catch(() => setEstimate({ available: false, reason: "offline" }));
+  }, [open, judge, quick]);
+
+  const running = status?.running ?? false;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => {
+      getJson<RunStatus>("/api/eval/status")
+        .then((next) => {
+          setStatus(next);
+          if (!next.running) onFinished();
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [running, onFinished]);
+
+  const start = async () => {
+    setProblem(null);
+    try {
+      const body = await postJson<{ available: boolean; reason?: string } & RunStatus>("/api/eval/run", {
+        judge,
+        limit: quick ? QUICK : null,
+      });
+      if (!body.available) {
+        setProblem(body.reason === "no_llm_key" ? "Λείπει το κλειδί LLM." : "Δεν βρέθηκαν απαντήσεις για το τεστ.");
+        return;
+      }
+      setStatus(body);
+    } catch (error) {
+      setProblem(
+        error instanceof Error && error.message === "409"
+          ? "Τρέχει ήδη ένα τεστ. Περίμενε να τελειώσει."
+          : "Δεν ξεκίνησε: δεν απαντά το twin API.",
+      );
+      getJson<RunStatus>("/api/eval/status")
+        .then(setStatus)
+        .catch(() => undefined);
+    }
+  };
+
+  if (running && status) {
+    const mine = estimate?.available ? status.profile === estimate.profile : true;
+    const share = status.total > 0 ? status.done / status.total : 0;
+    return (
+      <div className="card run-panel">
+        <h3>{mine ? "Τρέχει το τεστ…" : "Τρέχει τεστ για άλλο twin"}</h3>
+        <div className="mini-bar">
+          <i style={{ width: `${Math.round(share * 100)}%` }} />
+        </div>
+        <p className="hint">
+          {status.total > 0 ? `${status.done} από ${status.total} βήματα. ` : "Ξεκινά. "}
+          Πρώτα απαντούν οι μηχανές, μετά κρίνει ο κριτής. Συνεχίζει στο παρασκήνιο ακόμα κι αν φύγεις από τη σελίδα.
+        </p>
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <div className="run-again">
+        <button className="ghost" onClick={() => setOpen(true)}>
+          Ξανατρέξε το τεστ
+        </button>
+        {status?.error && <span className="hint">Το τελευταίο τεστ σταμάτησε ({status.error}).</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="card run-panel">
+      <h3>{hasReport ? "Ξανατρέξε το τεστ" : "Τρέξε το τεστ πιστότητας"}</h3>
+      {estimate === null ? (
+        <p className="hint">Υπολογισμός…</p>
+      ) : !estimate.available ? (
+        <p className="notice">
+          {estimate.reason === "no_persona"
+            ? "Πρώτα χρειάζεται το Persona Model (βήμα «Ανάλυση»)."
+            : "Δεν απαντά το twin API."}
+        </p>
+      ) : (
+        <>
+          <div className="run-options">
+            <div className="mode">
+              <button className={judge ? "active" : ""} onClick={() => setJudge(true)}>
+                Με τυφλό κριτή
+              </button>
+              <button className={judge ? "" : "active"} onClick={() => setJudge(false)}>
+                Χωρίς κριτή
+              </button>
+            </div>
+            {estimate.all_cases > QUICK && (
+              <div className="mode">
+                <button className={quick ? "" : "active"} onClick={() => setQuick(false)}>
+                  Όλες ({estimate.all_cases})
+                </button>
+                <button className={quick ? "active" : ""} onClick={() => setQuick(true)}>
+                  Γρήγορο ({QUICK})
+                </button>
+              </div>
+            )}
+          </div>
+          <p className="hint">
+            {estimate.cases} απαντήσεις · μηχανές:{" "}
+            {estimate.engines.map((name) => SHORT_NAMES[name] ?? name).join(", ")} · {estimate.calls} κλήσεις στο LLM
+            {estimate.usd !== null && <> · {dollars(estimate.usd)} (εκτίμηση προς τα πάνω)</>}.
+            {judge
+              ? " Ο κριτής βαθμολογεί και το νόημα, όχι μόνο τη μορφή."
+              : " Χωρίς κριτή μετριέται μόνο η μορφή (γραφή, μήκος, λέξεις)."}
+            {!estimate.engines.includes("lora") &&
+              " Το LoRA μπαίνει στη σύγκριση όταν τρέχει ο model server (TWIN_MODEL_ENDPOINT)."}
+          </p>
+          {!estimate.split && (
+            <p className="notice">
+              Δεν έχουν κρατηθεί απαντήσεις στην άκρη (το βήμα split), οπότε δεν υπάρχει με τι να συγκριθεί.
+            </p>
+          )}
+          {!estimate.llm && <p className="notice">Χρειάζεται κλειδί LLM στο .env (LLM_API_KEY).</p>}
+          <div className="run-actions">
+            <button className="send" disabled={!estimate.can_run} onClick={() => void start()}>
+              Τρέξε το τεστ{estimate.usd !== null && ` (${dollars(estimate.usd)})`}
+            </button>
+            {hasReport && (
+              <button className="ghost" onClick={() => setOpen(false)}>
+                Άκυρο
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {status?.error && <p className="notice">Το τελευταίο τεστ σταμάτησε ({status.error}).</p>}
+      {problem && <p className="notice">{problem}</p>}
+    </div>
+  );
+}
+
 // Step 4: how faithfully the twin answers, against replies it has never seen.
 export function EvalView() {
   const [report, setReport] = useState<EvalResponse | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     getJson<EvalResponse>("/api/eval")
       .then(setReport)
       .catch(() => setReport({ available: false }));
   }, []);
+  useEffect(load, [load]);
 
   if (report === null) return <p className="hint">Φόρτωση…</p>;
   if (!report.available) {
     return (
       <>
         <h2>Πόσο πιστό είναι το αντίγραφο</h2>
-        <p className="notice">
-          Δεν έχει τρέξει ακόμα το replay test. Τρέχει από τη γραμμή εντολών, με κλειδί LLM:{" "}
-          <code>docker compose run --rm eval replay</code>
+        <p className="hint">
+          Το τεστ κρατά στην άκρη πραγματικές απαντήσεις, που δεν τις είδε ποτέ ούτε η ανάλυση ούτε η μνήμη, και βάζει
+          το αντίγραφο να απαντήσει στη θέση τους. Μετά τις συγκρίνει με τις πραγματικές.
         </p>
+        <RunPanel hasReport={false} onFinished={load} />
       </>
     );
   }
@@ -107,10 +298,11 @@ export function EvalView() {
     <>
       <h2>Πόσο πιστό είναι το αντίγραφο</h2>
       <p className="hint">
-        {report.cases} απαντήσεις του {report.subject} που κρατήθηκαν στην άκρη και δεν τις είδε ποτέ ούτε η
-        ανάλυση ούτε η μνήμη. Κάθε μηχανή παίρνει τη συζήτηση μέχρι εκείνο το σημείο και απαντά. Το baseline
-        είναι το ίδιο LLM που ξέρει μόνο το όνομα: η διαφορά του από το twin είναι ό,τι έμαθε από το footprint.
+        {report.cases} απαντήσεις του {report.subject} που κρατήθηκαν στην άκρη και δεν τις είδε ποτέ ούτε η ανάλυση
+        ούτε η μνήμη. Κάθε μηχανή παίρνει τη συζήτηση μέχρι εκείνο το σημείο και απαντά. Το baseline είναι το ίδιο LLM
+        που ξέρει μόνο το όνομα: η διαφορά του από το twin είναι ό,τι έμαθε από το footprint.
       </p>
+      <RunPanel hasReport onFinished={load} />
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Πόσο μοιάζει η απάντηση με την πραγματική</h3>
@@ -150,8 +342,8 @@ export function EvalView() {
         </div>
         {report.judge ? (
           <p className="hint" style={{ margin: "14px 0 0" }}>
-            Τυφλός κριτής ({report.judge.by}): βλέπει την πραγματική απάντηση και δύο υποψήφιες, χωρίς να
-            ξέρει ποια μηχανή έγραψε ποια.{" "}
+            Τυφλός κριτής ({report.judge.by}): βλέπει την πραγματική απάντηση και δύο υποψήφιες, χωρίς να ξέρει ποια
+            μηχανή έγραψε ποια.{" "}
             {Object.entries(report.judge.pairs).map(([pair, tally]) => (
               <span key={pair}>
                 {pair}:{" "}
