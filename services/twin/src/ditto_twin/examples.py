@@ -23,6 +23,9 @@ SHOWN = 5  # examples in a prompt
 SAME_PERSON = 2  # at least this many from the person in front of the twin, when there are
 THEIRS_CHARS = 300  # of the message being answered: its end
 REPLY_CHARS = 400
+# The most recent replies only: tens of thousands would take minutes to index and much memory,
+# and the latest show best how the person writes now.
+MAX_REPLIES = 3000
 
 
 def _turns(messages: list[Message]) -> list[list[Message]]:
@@ -74,7 +77,7 @@ def build_replies(
             if not asked or not any(c.isalnum() for line in answered for c in line.text):
                 continue  # a photo or a sticker shows nothing of how they answer
             memory = Memory(
-                id=f"e{len(replies) + 1}",
+                id="",
                 conversation_id=conversation.conversation_id,
                 source=conversation.source,
                 kind=conversation.kind,
@@ -87,6 +90,10 @@ def build_replies(
                 texts = [to_greek(t) if is_latin_script(t) else t for t in texts]
             memory.search_text = "\n".join(texts)
             replies.append(memory)
+    replies.sort(key=lambda memory: memory.lines[-1].timestamp)
+    replies = replies[-MAX_REPLIES:]
+    for number, memory in enumerate(replies, start=1):
+        memory.id = f"e{number}"
     return replies
 
 

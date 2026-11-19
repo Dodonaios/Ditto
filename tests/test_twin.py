@@ -3,6 +3,7 @@
 import json
 import re
 import shutil
+import time
 from pathlib import Path
 
 import numpy as np
@@ -877,3 +878,44 @@ def test_the_ledger_counts_what_calls_really_used(tmp_path, monkeypatch):
     monkeypatch.delenv("DITTO_LEDGER")
     ledger.record("openai:gpt-6-luna", 1, 1)  # without a ledger folder, nothing is written
     assert ledger.summary()["calls"] == 0
+
+
+def test_a_twin_is_prepared_in_the_background_and_then_ready(root):
+    from ditto_twin import app as twin_app
+
+    cache = engine.StateCache(lambda: None)
+    assert not cache.ready(root)
+    assert cache.prepare(root) is False  # starts loading, waits for nothing
+    for _ in range(600):
+        if cache.ready(root):
+            break
+        time.sleep(0.05)
+    assert cache.ready(root) and cache.prepare(root) is True
+
+    client = TestClient(twin_app.app)
+    for _ in range(600):
+        if client.get("/twin/ready").json()["ready"]:
+            break
+        time.sleep(0.05)
+    assert client.get("/twin/ready").json() == {"ready": True}
+
+
+def test_only_the_latest_past_replies_are_kept(root, monkeypatch):
+    from ditto_twin import examples
+
+    every = examples.build_replies(
+        read_conversations(root / "normalized"),
+        list(read_messages(root / "normalized")),
+        load_split(root / "split"),
+    )
+    monkeypatch.setattr(examples, "MAX_REPLIES", 10)
+    kept = examples.build_replies(
+        read_conversations(root / "normalized"),
+        list(read_messages(root / "normalized")),
+        load_split(root / "split"),
+    )
+
+    assert len(every) > 10 and len(kept) == 10
+    latest = sorted(m.lines[-1].timestamp for m in every)[-10:]
+    assert sorted(m.lines[-1].timestamp for m in kept) == latest
+    assert [m.id for m in kept] == [f"e{n}" for n in range(1, 11)]
