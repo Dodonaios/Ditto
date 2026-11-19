@@ -3,22 +3,32 @@ import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
 import { createDitto, faceDepth } from "./dittoBlob";
+import {
+  applyLook,
+  type EyeUniforms,
+  eyeMotion,
+  eyeUniforms,
+  findEyes,
+  followPointer,
+  type Look,
+  withEyes,
+} from "./faceEyes";
 import { FACE_TRIANGLES } from "./faceMesh";
+import { FACE_OVAL } from "./faceParts";
+import { createLivePhoto } from "./livePhoto";
 import { pixelRatio, startLoop } from "./renderLoop";
 
-// The outline of the face in MediaPipe's mesh: where the face meets the portrait card behind.
-const FACE_OVAL = [
-  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377,
-  152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
-]; // prettier-ignore
 // How opaque the face is, by how many triangles a point is from the outline: it fades into
 // the card over the last two rings, so no line shows where they meet when the head turns.
 const EDGE_ALPHA = [0, 0.55, 0.88];
 
 // The same lighting everywhere the face looks straight ahead: there, ambient plus key make
-// exactly the photo. Turned away from the key light it darkens a little, and the depth shows.
-const AMBIENT = 0.82;
-const KEY = 0.18;
+// exactly the photo. Turned away from the key light it darkens only a little: the photo has its
+// own shadows already, and a strong light would add a second set.
+const AMBIENT = 0.9;
+const KEY = 0.1;
+// How much of the face's measured depth the mask keeps: all of it made a rubber mask.
+const DEPTH = 0.7;
 
 function edgeAlpha(count: number, triangles: readonly number[]): Float32Array {
   const near: Set<number>[] = Array.from({ length: count }, () => new Set());
@@ -51,17 +61,25 @@ function edgeAlpha(count: number, triangles: readonly number[]): Float32Array {
   return colors;
 }
 
-// Landmark numbers of MediaPipe's face mesh that the animation moves.
-// Each upper eyelid point and the lower eyelid point it closes onto.
-const EYELIDS: [number, number][] = [
-  [159, 145], [158, 153], [160, 144], [161, 163], [157, 154], [246, 7], [173, 155],
-  [386, 374], [385, 380], [387, 373], [388, 390], [384, 381], [466, 249], [398, 382],
-]; // prettier-ignore
-
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+
+// A slow drift that never repeats: two waves whose lengths do not divide each other.
+const sway = (t: number, amount: number, f1: number, f2: number, phase: number) =>
+  amount * (0.62 * Math.sin(t * f1 + phase) + 0.38 * Math.sin(t * f2 + phase * 1.7));
+
+// Which view of the face: the 3D mask, or the living photo (livePhoto.ts). Kept in this browser.
+type View = "mask" | "photo";
+const VIEW_KEY = "ditto.faceView";
+function savedView(): View {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "photo" ? "photo" : "mask";
+  } catch {
+    return "mask";
+  }
+}
 
 // How the twin appears: Ditto wobbles, then transforms into the face (see dittoBlob.ts).
 type Phase = "ditto" | "transform" | "face";
@@ -70,11 +88,172 @@ const TRANSFORM_MS = 1500;
 
 // The person's face in 3D: their portrait laid on the 478 points found in it.
 // Lit softly, so its depth shows as the head turns; its edges fade into the portrait behind.
-// It blinks, breathes and moves a little. The twin has no voice, so the mouth stays still.
+// The head drifts a little and turns a touch towards the cursor; the eyes glance and blink
+// (faceEyes.ts). The twin has no voice, so the mouth stays still.
 // A mask, not a photorealistic head, and always labelled as an AI twin.
+function createMask(
+  points: [number, number, number][],
+  texture: THREE.Texture,
+  maskUrl: string | undefined,
+  eyes: EyeUniforms,
+  morphStart: { current: number | null },
+) {
+  const scene = new THREE.Scene();
+  // Orthographic: the face and the portrait card behind it line up exactly when the head looks
+  // straight ahead. With perspective the nearer face would look bigger and its edges would not
+  // meet the card. The head still turns, so its depth still shows.
+  const camera = new THREE.OrthographicCamera(-1.045, 1.045, 1.045, -1.045, 0.1, 20);
+  camera.position.set(0, 0, 4.2);
+
+  // Image coordinates (0..1, y down, z towards the camera negative) to 3D.
+  const base = new Float32Array(points.length * 3);
+  points.forEach(([x, y, z], i) => {
+    base[i * 3] = (x - 0.5) * 2;
+    base[i * 3 + 1] = -(y - 0.5) * 2;
+    base[i * 3 + 2] = -z * 2 * DEPTH;
+  });
+  const uvs = new Float32Array(points.length * 2);
+  points.forEach(([x, y], i) => {
+    uvs[i * 2] = x;
+    uvs[i * 2 + 1] = 1 - y;
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(base, 3));
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex([...FACE_TRIANGLES]);
+  geometry.setAttribute("color", new THREE.BufferAttribute(edgeAlpha(points.length, FACE_TRIANGLES), 4));
+  geometry.computeVertexNormals();
+  const material = withEyes(
+    new THREE.MeshLambertMaterial({
+      map: texture,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+      transparent: true,
+    }),
+    eyes,
+  );
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = false;
+
+  // Light in three.js's units: π is the whole photo's brightness on a surface facing it.
+  scene.add(new THREE.AmbientLight(0xffffff, Math.PI * AMBIENT));
+  const key = new THREE.DirectionalLight(0xffffff, Math.PI * KEY);
+  key.position.set(0, 0, 1); // from the camera: straight ahead, the face is the photo
+  scene.add(key);
+
+  // The head turns around a point behind the face, as a real head does.
+  const centre = new THREE.Vector3();
+  geometry.computeBoundingBox();
+  geometry.boundingBox!.getCenter(centre);
+  const head = new THREE.Group();
+  mesh.position.set(-centre.x, -centre.y, -centre.z - 0.3);
+  head.add(mesh);
+
+  // The rest of the portrait (hair, ears, neck) on a card just behind the face, moving with
+  // it, its edges fading into the dark: the face stands out in 3D, the rest follows.
+  const outline = [10, 152, 234, 454].map((i) => base[i * 3 + 2]);
+  const fade = document.createElement("canvas");
+  fade.width = fade.height = 256;
+  const paint = fade.getContext("2d")!;
+  // Solid over the whole face, fading only towards the corners: a half-faded card behind the
+  // face would look darker than the face and leave a line where they meet.
+  const drawFade = () => {
+    const gradient = paint.createRadialGradient(128, 124, 96, 128, 128, 132);
+    gradient.addColorStop(0, "#fff");
+    gradient.addColorStop(1, "#000");
+    paint.fillStyle = gradient;
+    paint.fillRect(0, 0, 256, 256);
+  };
+  drawFade();
+  const fadeTexture = new THREE.CanvasTexture(fade);
+  // With the face step's mask the card keeps only the person (hair, ears, neck), not the wall
+  // behind them: the mask, times the fade towards the corners.
+  let gone = false;
+  if (maskUrl) {
+    const cut = new Image();
+    cut.onload = () => {
+      if (gone) return;
+      paint.drawImage(cut, 0, 0, 256, 256);
+      paint.globalCompositeOperation = "multiply";
+      drawFade();
+      paint.globalCompositeOperation = "source-over";
+      fadeTexture.needsUpdate = true;
+    };
+    cut.src = maskUrl;
+  }
+  const cardMaterial = new THREE.MeshBasicMaterial({
+    map: texture,
+    alphaMap: fadeTexture,
+    transparent: true,
+    depthWrite: false,
+  });
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cardMaterial);
+  card.position.z = Math.min(...outline) - 0.03;
+  card.renderOrder = -1;
+  // The card belongs to the head, not to the face, so it can appear while Ditto is changing.
+  card.position.add(mesh.position);
+  head.add(card);
+  scene.add(head);
+
+  // Ditto, in the face's own coordinates, so that at the end of its change it lies exactly
+  // where the face is, with the face's shape and image.
+  const outlineSize = new THREE.Vector3();
+  geometry.boundingBox!.getSize(outlineSize);
+  const ditto = createDitto(
+    {
+      centre,
+      halfWidth: outlineSize.x / 2,
+      halfHeight: outlineSize.y / 2,
+      depthAt: faceDepth(base, FACE_TRIANGLES),
+      backZ: card.position.z - mesh.position.z + 0.01,
+    },
+    texture,
+  );
+  ditto.group.position.copy(mesh.position);
+  head.add(ditto.group);
+  const follow = { x: 0, y: 0 };
+  return {
+    scene,
+    camera,
+    live: () => mesh.visible,
+    changing: () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100,
+    update(t: number, dt: number, look: Look, quiet: boolean) {
+      // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
+      // and the live face takes over only once the change is complete.
+      const begun = morphStart.current;
+      const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
+      ditto.update(quiet ? 0 : t, smoothstep(0, 1, progress), begun === null && !quiet ? 1 : 0);
+      mesh.visible = progress >= 1;
+      cardMaterial.opacity = smoothstep(0.45, 1, progress);
+      if (quiet) return;
+
+      // A slow drift that never quite repeats, and a turn towards the cursor while it moves.
+      const k = 1 - Math.exp(-dt * 2);
+      follow.x += ((look.active ? look.x : 0) - follow.x) * k;
+      follow.y += ((look.active ? look.y : 0) - follow.y) * k;
+      head.rotation.y = sway(t, 0.055, 0.21, 0.347, 0) + follow.x * 0.06;
+      head.rotation.x = sway(t, 0.02, 0.27, 0.443, 1.1) - follow.y * 0.035;
+      head.rotation.z = sway(t, 0.008, 0.16, 0.29, 2.3);
+      // A breath: barely there, but a face that never moves at all looks like a picture.
+      head.position.y = 0.004 * Math.sin(t * 1.3);
+    },
+    dispose() {
+      gone = true;
+      geometry.dispose();
+      material.dispose();
+      cardMaterial.dispose();
+      fadeTexture.dispose();
+      ditto.dispose();
+    },
+  };
+}
+
+// The person's face, in the view the visitor picks: the 3D mask or the living photo.
 export function Face() {
   const [face, setFace] = useState<FaceInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("ditto");
+  const [view, setView] = useState<View>(savedView);
   const holder = useRef<HTMLDivElement>(null);
   // When the face started to grow out of Ditto; null while Ditto is still itself.
   const morphStart = useRef<number | null>(null);
@@ -101,9 +280,19 @@ export function Face() {
       .catch(() => setFace({ available: false }));
   }, []);
 
+  // Ditto changes into the mask; the photo is simply there.
   useEffect(() => {
-    if (face?.available) return play();
-  }, [face, play]);
+    if (face?.available && view === "mask") return play();
+  }, [face, view, play]);
+
+  const choose = (next: View) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Not kept: this browser stores nothing for the page.
+    }
+  };
 
   useEffect(() => {
     const element = holder.current;
@@ -116,184 +305,74 @@ export function Face() {
     renderer.setSize(size, size);
     element.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    // Orthographic: the face and the portrait card behind it line up exactly when the head looks
-    // straight ahead. With perspective the nearer face would look bigger and its edges would not
-    // meet the card. The head still turns, so its depth still shows.
-    const camera = new THREE.OrthographicCamera(-1.045, 1.045, 1.045, -1.045, 0.1, 20);
-    camera.position.set(0, 0, 4.2);
-
-    // Image coordinates (0..1, y down, z towards the camera negative) to 3D.
-    const base = new Float32Array(points.length * 3);
-    points.forEach(([x, y, z], i) => {
-      base[i * 3] = (x - 0.5) * 2;
-      base[i * 3 + 1] = -(y - 0.5) * 2;
-      base[i * 3 + 2] = -z * 2;
-    });
-    const positions = base.slice();
-    const uvs = new Float32Array(points.length * 2);
-    points.forEach(([x, y], i) => {
-      uvs[i * 2] = x;
-      uvs[i * 2 + 1] = 1 - y;
-    });
-
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geometry.setIndex([...FACE_TRIANGLES]);
-    geometry.setAttribute("color", new THREE.BufferAttribute(edgeAlpha(points.length, FACE_TRIANGLES), 4));
-    geometry.computeVertexNormals();
-    const texture = new THREE.TextureLoader().load(face.portrait);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshLambertMaterial({
-      map: texture,
-      side: THREE.DoubleSide,
-      vertexColors: true,
-      transparent: true,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-
-    // Light in three.js's units: π is the whole photo's brightness on a surface facing it.
-    scene.add(new THREE.AmbientLight(0xffffff, Math.PI * AMBIENT));
-    const key = new THREE.DirectionalLight(0xffffff, Math.PI * KEY);
-    key.position.set(0, 0, 1); // from the camera: straight ahead, the face is the photo
-    scene.add(key);
-
-    // The head turns around a point behind the face, as a real head does.
-    const centre = new THREE.Vector3();
-    geometry.computeBoundingBox();
-    geometry.boundingBox!.getCenter(centre);
-    const head = new THREE.Group();
-    mesh.position.set(-centre.x, -centre.y, -centre.z - 0.35);
-    head.add(mesh);
-
-    // The rest of the portrait (hair, ears, neck) on a card just behind the face, moving with
-    // it, its edges fading into the dark: the face stands out in 3D, the rest follows.
-    const outline = [10, 152, 234, 454].map((i) => base[i * 3 + 2]);
-    const fade = document.createElement("canvas");
-    fade.width = fade.height = 256;
-    const paint = fade.getContext("2d")!;
-    // Solid over the whole face, fading only towards the corners: a half-faded card behind the
-    // face would look darker than the face and leave a line where they meet.
-    const drawFade = () => {
-      const gradient = paint.createRadialGradient(128, 124, 96, 128, 128, 132);
-      gradient.addColorStop(0, "#fff");
-      gradient.addColorStop(1, "#000");
-      paint.fillStyle = gradient;
-      paint.fillRect(0, 0, 256, 256);
-    };
-    drawFade();
-    const fadeTexture = new THREE.CanvasTexture(fade);
-    // With the face step's mask the card keeps only the person (hair, ears, neck), not the wall
-    // behind them: the mask, times the fade towards the corners.
     let gone = false;
-    if (face.mask) {
-      const cut = new Image();
-      cut.onload = () => {
-        if (gone) return;
-        paint.drawImage(cut, 0, 0, 256, 256);
-        paint.globalCompositeOperation = "multiply";
-        drawFade();
-        paint.globalCompositeOperation = "source-over";
-        fadeTexture.needsUpdate = true;
-      };
-      cut.src = face.mask;
-    }
-    const cardMaterial = new THREE.MeshBasicMaterial({
-      map: texture,
-      alphaMap: fadeTexture,
-      transparent: true,
-      depthWrite: false,
+    const eyes = eyeUniforms();
+    const texture = new THREE.TextureLoader().load(face.portrait, (loaded) => {
+      if (!gone) findEyes(loaded.image as HTMLImageElement, points, eyes);
     });
-    const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cardMaterial);
-    card.position.z = Math.min(...outline) - 0.03;
-    card.renderOrder = -1;
-    // The card belongs to the head, not to the face, so it can appear while Ditto is changing.
-    card.position.add(mesh.position);
-    head.add(card);
-    scene.add(head);
-
-    // Ditto, in the face's own coordinates, so that at the end of its change it lies exactly
-    // where the face is, with the face's shape and image.
-    const outlineSize = new THREE.Vector3();
-    geometry.boundingBox!.getSize(outlineSize);
-    const ditto = createDitto(
-      {
-        centre,
-        halfWidth: outlineSize.x / 2,
-        halfHeight: outlineSize.y / 2,
-        depthAt: faceDepth(base, FACE_TRIANGLES),
-        backZ: card.position.z - mesh.position.z + 0.01,
-      },
-      texture,
-    );
-    ditto.group.position.copy(mesh.position);
-    head.add(ditto.group);
+    texture.colorSpace = THREE.SRGBColorSpace;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const stage =
+      view === "photo"
+        ? createLivePhoto(points, texture, face.mask, eyes)
+        : createMask(points, texture, face.mask, eyes, morphStart);
+    const pointer = followPointer(element);
+    const motion = eyeMotion();
 
-    let blink = 0;
-    let nextBlink = 1.5;
     const start = performance.now();
+    let last = start;
     const draw = (now: number) => {
       const t = (now - start) / 1000;
-      if (t > nextBlink) {
-        blink = Math.min(1, (t - nextBlink) / 0.08);
-        if (t > nextBlink + 0.18) {
-          blink = 0;
-          nextBlink = t + 2.5 + Math.random() * 3;
-        } else if (t > nextBlink + 0.09) {
-          blink = 1 - (t - nextBlink - 0.09) / 0.09;
-        }
-      }
-
-      positions.set(base);
-      for (const [upper, lower] of EYELIDS) {
-        for (let k = 0; k < 3; k++) {
-          const a = base[upper * 3 + k];
-          positions[upper * 3 + k] = a + (base[lower * 3 + k] - a) * 0.9 * blink;
-        }
-      }
-      geometry.attributes.position.needsUpdate = true;
-
-      // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
-      // and the live face (which blinks) takes over only once the change is complete.
-      const begun = morphStart.current;
-      const progress = begun === null ? 0 : Math.min(1, (now - begun) / TRANSFORM_MS);
-      ditto.update(still ? 0 : t, smoothstep(0, 1, progress), begun === null && !still ? 1 : 0);
-      mesh.visible = progress >= 1;
-      cardMaterial.opacity = smoothstep(0.45, 1, progress);
-
-      head.rotation.y = 0.16 * Math.sin(t * 0.45);
-      head.rotation.x = 0.05 * Math.sin(t * 0.7);
-      head.rotation.z = 0.02 * Math.sin(t * 0.3);
-      // A breath: barely there, but a face that never moves at all looks like a picture.
-      head.position.y = 0.006 * Math.sin(t * 1.25);
-      renderer.render(scene, camera);
+      const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
+      last = now;
+      const look = pointer.look();
+      // The eyes live once the face is there. With reduced motion the head and the view keep
+      // still, but the eyes still glance and blink: small, and what makes a face look alive.
+      const eye = stage.live() ? motion.update(t, look) : { x: 0, y: 0, blink: 0 };
+      applyLook(eyes, eye.x, eye.y, eye.blink);
+      stage.update(t, dt, look, still);
+      renderer.render(stage.scene, stage.camera);
     };
     draw(start);
-    // Every frame while it changes; about half as often while it only moves a little and blinks.
-    const changing = () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100;
-    const stop = startLoop(element, draw, changing);
+    // Every frame while something moves fast (a change, a blink, a glance); about half as
+    // often while it only drifts.
+    const fast = () => stage.changing() || motion.busy((performance.now() - start) / 1000);
+    const stop = startLoop(element, draw, fast);
 
     return () => {
       gone = true;
       stop();
-      geometry.dispose();
-      material.dispose();
-      cardMaterial.dispose();
-      fadeTexture.dispose();
-      ditto.dispose();
+      pointer.stop();
+      stage.dispose();
+      eyes.eyeMap.value.dispose();
       texture.dispose();
       renderer.dispose();
       element.removeChild(renderer.domElement);
     };
-  }, [face]);
+  }, [face, view]);
 
   if (!face?.available) return null;
+  const replay = view === "mask" && phase === "face";
   return (
-    <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
-      <div className="face-canvas" ref={holder} />
+    <div
+      className={view === "mask" ? "face" : "face face-photo"}
+      onClick={() => replay && play()}
+      title={view === "mask" ? "Πάτα για να το ξαναδείς" : undefined}
+    >
+      <div className="face-canvas" ref={holder} key={view} />
       <span className="face-badge">AI twin</span>
+      <div className="face-views" role="group" aria-label="Όψη προσώπου" onClick={(event) => event.stopPropagation()}>
+        {(
+          [
+            ["mask", "3D"],
+            ["photo", "Φωτογραφία"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => choose(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
