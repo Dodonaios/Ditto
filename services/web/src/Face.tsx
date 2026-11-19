@@ -8,48 +8,11 @@ import { FACE_TRIANGLES } from "./faceMesh";
 import { FACE_OVAL } from "./faceParts";
 import { pixelRatio, startLoop } from "./renderLoop";
 
-// How opaque the face is, by how many triangles a point is from the outline: it fades into
-// the card over the last two rings, so no line shows where they meet when the head turns.
-const EDGE_ALPHA = [0, 0.55, 0.88];
-
-// The same lighting everywhere the face looks straight ahead: there, ambient plus key make
+// The same lighting everywhere the head looks straight ahead: there, ambient plus key make
 // exactly the photo. Turned away from the key light it darkens only a little: the photo has its
 // own shadows already, and a strong light would add a second set.
 const AMBIENT = 0.9;
 const KEY = 0.1;
-// How much of the face's measured depth the mask keeps: all of it made a rubber mask.
-const DEPTH = 0.7;
-
-function edgeAlpha(count: number, triangles: readonly number[]): Float32Array {
-  const near: Set<number>[] = Array.from({ length: count }, () => new Set());
-  for (let i = 0; i < triangles.length; i += 3) {
-    const [a, b, c] = [triangles[i], triangles[i + 1], triangles[i + 2]];
-    near[a].add(b).add(c);
-    near[b].add(a).add(c);
-    near[c].add(a).add(b);
-  }
-  const ring = new Array<number>(count).fill(Infinity);
-  let current = FACE_OVAL.filter((index) => index < count);
-  current.forEach((index) => (ring[index] = 0));
-  for (let step = 1; step < EDGE_ALPHA.length && current.length > 0; step++) {
-    const next: number[] = [];
-    for (const index of current) {
-      for (const other of near[index]) {
-        if (ring[other] === Infinity) {
-          ring[other] = step;
-          next.push(other);
-        }
-      }
-    }
-    current = next;
-  }
-  // White, so the texture stays as it is; only the alpha changes.
-  const colors = new Float32Array(count * 4).fill(1);
-  ring.forEach((distance, index) => {
-    colors[index * 4 + 3] = distance < EDGE_ALPHA.length ? EDGE_ALPHA[distance] : 1;
-  });
-  return colors;
-}
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -65,144 +28,250 @@ type Phase = "ditto" | "transform" | "face";
 const WOBBLE_MS = 1300;
 const TRANSFORM_MS = 1500;
 
-// The person's face in 3D: their portrait laid on the 478 points found in it.
-// Lit softly, so its depth shows as the head turns; its edges fade into the portrait behind.
-// The head drifts a little; the eyes glance and blink (faceEyes.ts). The twin has no voice, so the mouth stays still.
-// A mask, not a photorealistic head, and always labelled as an AI twin.
-function createMask(
+// The person as one whole head: their portrait on a single sheet, the person (from the face
+// step's mask) rounded into a volume, and the face's measured relief on top of it. Hair, ears
+// and neck turn with the face, and there is no line where a face would meet a card behind it.
+// Lit softly, so its depth shows as the head turns. The head drifts a little; the eyes glance
+// and blink (faceEyes.ts). The twin has no voice, so the mouth stays still.
+// Not a photorealistic head, and always labelled as an AI twin.
+const GRID = 160; // squares a side
+const ROUND = 0.42; // how far the middle of the head stands out from its outline
+const ROUND_IN = 0.2; // how far in from the outline (a part of the width) it is fully round
+const RELIEF = 0.75; // how much of the face's measured depth it keeps: all of it looked rubbery
+
+const loadImage = (url: string | undefined) =>
+  new Promise<HTMLImageElement | null>((done) => {
+    if (!url) return done(null);
+    const image = new Image();
+    image.onload = () => done(image);
+    image.onerror = () => done(null);
+    image.src = url;
+  });
+
+// How surely each point of the portrait is the person, at `size` pixels a side, and with `fade`
+// faded towards the corners, for its edges. Without a mask: an oval around the face and a neck.
+function personCanvas(mask: HTMLImageElement | null, face: Float32Array, size: number, fade: boolean) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+  const toPixel = (v: number) => ((v + 1) / 2) * size;
+  if (mask) {
+    paint.drawImage(mask, 0, 0, size, size);
+  } else {
+    const xs = FACE_OVAL.map((i) => face[i * 3]);
+    const ys = FACE_OVAL.map((i) => face[i * 3 + 1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    paint.fillStyle = "#000";
+    paint.fillRect(0, 0, size, size);
+    paint.filter = `blur(${size / 60}px)`;
+    paint.fillStyle = "#fff";
+    paint.beginPath();
+    const [cx, cy] = [toPixel((x0 + x1) / 2), size - toPixel((y0 + y1) / 2 + 0.06)];
+    paint.ellipse(cx, cy, ((x1 - x0) / 2) * 1.35 * (size / 2), ((y1 - y0) / 2) * 1.35 * (size / 2), 0, 0, Math.PI * 2);
+    paint.fill();
+    const neck = ((x1 - x0) / 2) * 0.62 * (size / 2);
+    paint.fillRect(cx - neck, size - toPixel(y0) - size * 0.02, neck * 2, size);
+    paint.filter = "none";
+  }
+  if (!fade) return canvas;
+  // Solid over the head, fading only towards the corners.
+  paint.globalCompositeOperation = "multiply";
+  const half = size / 2;
+  const gradient = paint.createRadialGradient(half, half * 0.97, half * 0.75, half, half, half * 1.03);
+  gradient.addColorStop(0, "#fff");
+  gradient.addColorStop(1, "#000");
+  paint.fillStyle = gradient;
+  paint.fillRect(0, 0, size, size);
+  paint.globalCompositeOperation = "source-over";
+  return canvas;
+}
+
+// The depth of every point of the sheet: rounded from the person's outline in, with the face's
+// relief on top, smoothed so nothing tears where it changes. The face's outline sits near 0,
+// where the face mesh used to be; the edges of the head lie further back.
+function headDepth(person: Float32Array, face: Float32Array, side: number): Float32Array {
+  // How far each point is inside the person, in squares (two passes of a chamfer). Past the
+  // edge of the portrait the person goes on where they touch it (the neck, the shoulders).
+  const inside = new Float32Array(side * side);
+  for (let i = 0; i < inside.length; i++) inside[i] = person[i] > 0.5 ? 1e9 : 0;
+  const at = (r: number, c: number) => {
+    if (r >= 0 && c >= 0 && r < side && c < side) return inside[r * side + c];
+    const [rr, cc] = [Math.min(side - 1, Math.max(0, r)), Math.min(side - 1, Math.max(0, c))];
+    return person[rr * side + cc] > 0.5 ? 1e9 : 0;
+  };
+  const DIAGONAL = Math.SQRT2;
+  for (let r = 0; r < side; r++) {
+    for (let c = 0; c < side; c++) {
+      const i = r * side + c;
+      if (inside[i]) {
+        inside[i] = Math.min(
+          inside[i],
+          at(r - 1, c) + 1,
+          at(r, c - 1) + 1,
+          at(r - 1, c - 1) + DIAGONAL,
+          at(r - 1, c + 1) + DIAGONAL,
+        );
+      }
+    }
+  }
+  for (let r = side - 1; r >= 0; r--) {
+    for (let c = side - 1; c >= 0; c--) {
+      const i = r * side + c;
+      if (inside[i]) {
+        inside[i] = Math.min(
+          inside[i],
+          at(r + 1, c) + 1,
+          at(r, c + 1) + 1,
+          at(r + 1, c + 1) + DIAGONAL,
+          at(r + 1, c - 1) + DIAGONAL,
+        );
+      }
+    }
+  }
+
+  const depthAt = faceDepth(face, FACE_TRIANGLES);
+  const oval = FACE_OVAL.map((i) => [face[i * 3], face[i * 3 + 1]] as const);
+  const rim = FACE_OVAL.reduce((sum, i) => sum + face[i * 3 + 2], 0) / FACE_OVAL.length;
+  const within = (x: number, y: number) => {
+    let found = false;
+    for (let i = 0, j = oval.length - 1; i < oval.length; j = i++) {
+      const [xi, yi] = oval[i];
+      const [xj, yj] = oval[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) found = !found;
+    }
+    return found;
+  };
+
+  const depth = new Float32Array(side * side);
+  const fully = side * ROUND_IN;
+  for (let r = 0; r < side; r++) {
+    for (let c = 0; c < side; c++) {
+      const i = r * side + c;
+      const d = Math.min(1, inside[i] / fully);
+      const round = Math.sqrt(Math.max(0, 1 - (1 - d) ** 2));
+      const [x, y] = [(c / (side - 1)) * 2 - 1, 1 - (r / (side - 1)) * 2];
+      const relief = within(x, y) ? Math.max(0, depthAt(x, y) - rim) * RELIEF : 0;
+      depth[i] = ROUND * round + relief - ROUND;
+    }
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    const copy = depth.slice();
+    for (let r = 1; r < side - 1; r++) {
+      for (let c = 1; c < side - 1; c++) {
+        let sum = 0;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) sum += copy[(r + dr) * side + c + dc];
+        depth[r * side + c] = sum / 9;
+      }
+    }
+  }
+  return depth;
+}
+
+function createHead(
   points: [number, number, number][],
   texture: THREE.Texture,
-  maskUrl: string | undefined,
+  mask: HTMLImageElement | null,
   eyes: EyeUniforms,
   morphStart: { current: number | null },
 ) {
   const scene = new THREE.Scene();
-  // Orthographic: the face and the portrait card behind it line up exactly when the head looks
-  // straight ahead. With perspective the nearer face would look bigger and its edges would not
-  // meet the card. The head still turns, so its depth still shows.
+  // Orthographic: straight ahead, the head is exactly the portrait. It still turns, so its
+  // depth still shows.
   const camera = new THREE.OrthographicCamera(-1.045, 1.045, 1.045, -1.045, 0.1, 20);
   camera.position.set(0, 0, 4.2);
 
-  // Image coordinates (0..1, y down, z towards the camera negative) to 3D.
-  const base = new Float32Array(points.length * 3);
-  points.forEach(([x, y, z], i) => {
-    base[i * 3] = (x - 0.5) * 2;
-    base[i * 3 + 1] = -(y - 0.5) * 2;
-    base[i * 3 + 2] = -z * 2 * DEPTH;
-  });
-  const uvs = new Float32Array(points.length * 2);
-  points.forEach(([x, y], i) => {
-    uvs[i * 2] = x;
-    uvs[i * 2 + 1] = 1 - y;
-  });
+  // The face's points in the sheet's coordinates: x and y -1..1, z towards the camera.
+  const face = new Float32Array(Math.min(points.length, 468) * 3);
+  for (let i = 0; i < face.length / 3; i++) {
+    const [x, y, z] = points[i];
+    face.set([(x - 0.5) * 2, -(y - 0.5) * 2, -z * 2], i * 3);
+  }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(base, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geometry.setIndex([...FACE_TRIANGLES]);
-  geometry.setAttribute("color", new THREE.BufferAttribute(edgeAlpha(points.length, FACE_TRIANGLES), 4));
+  const side = GRID + 1;
+  const small = personCanvas(mask, face, side, false).getContext("2d")!.getImageData(0, 0, side, side).data;
+  const person = new Float32Array(side * side);
+  for (let i = 0; i < person.length; i++) person[i] = small[i * 4] / 255;
+  const depth = headDepth(person, face, side);
+
+  const geometry = new THREE.PlaneGeometry(2, 2, GRID, GRID);
+  const positions = geometry.attributes.position.array as Float32Array;
+  for (let i = 0; i < depth.length; i++) positions[i * 3 + 2] = depth[i];
   geometry.computeVertexNormals();
+  const alpha = new THREE.CanvasTexture(personCanvas(mask, face, 512, true));
   const material = withEyes(
     new THREE.MeshLambertMaterial({
       map: texture,
-      side: THREE.DoubleSide,
-      vertexColors: true,
+      alphaMap: alpha,
       transparent: true,
+      // A little behind its true depth, so Ditto in the same place is drawn over it.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     }),
     eyes,
   );
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.visible = false;
+  const sheet = new THREE.Mesh(geometry, material);
+  sheet.visible = false;
 
   // Light in three.js's units: π is the whole photo's brightness on a surface facing it.
   scene.add(new THREE.AmbientLight(0xffffff, Math.PI * AMBIENT));
   const key = new THREE.DirectionalLight(0xffffff, Math.PI * KEY);
-  key.position.set(0, 0, 1); // from the camera: straight ahead, the face is the photo
+  key.position.set(0, 0, 1); // from the camera: straight ahead, the head is the photo
   scene.add(key);
 
-  // The head turns around a point behind the face, as a real head does.
-  const centre = new THREE.Vector3();
-  geometry.computeBoundingBox();
-  geometry.boundingBox!.getCenter(centre);
-  const head = new THREE.Group();
-  mesh.position.set(-centre.x, -centre.y, -centre.z - 0.3);
-  head.add(mesh);
-
-  // The rest of the portrait (hair, ears, neck) on a card just behind the face, moving with
-  // it, its edges fading into the dark: the face stands out in 3D, the rest follows.
-  const outline = [10, 152, 234, 454].map((i) => base[i * 3 + 2]);
-  const fade = document.createElement("canvas");
-  fade.width = fade.height = 256;
-  const paint = fade.getContext("2d")!;
-  // Solid over the whole face, fading only towards the corners: a half-faded card behind the
-  // face would look darker than the face and leave a line where they meet.
-  const drawFade = () => {
-    const gradient = paint.createRadialGradient(128, 124, 96, 128, 128, 132);
-    gradient.addColorStop(0, "#fff");
-    gradient.addColorStop(1, "#000");
-    paint.fillStyle = gradient;
-    paint.fillRect(0, 0, 256, 256);
+  // The depth of the sheet at any point, for Ditto to land on.
+  const sample = (x: number, y: number) => {
+    const c = Math.min(GRID, Math.max(0, ((x + 1) / 2) * GRID));
+    const r = Math.min(GRID, Math.max(0, ((1 - y) / 2) * GRID));
+    const [c0, r0] = [Math.min(GRID - 1, Math.floor(c)), Math.min(GRID - 1, Math.floor(r))];
+    const [fc, fr] = [c - c0, r - r0];
+    const v = (rr: number, cc: number) => depth[rr * side + cc];
+    const top = v(r0, c0) * (1 - fc) + v(r0, c0 + 1) * fc;
+    const bottom = v(r0 + 1, c0) * (1 - fc) + v(r0 + 1, c0 + 1) * fc;
+    return top * (1 - fr) + bottom * fr;
   };
-  drawFade();
-  const fadeTexture = new THREE.CanvasTexture(fade);
-  // With the face step's mask the card keeps only the person (hair, ears, neck), not the wall
-  // behind them: the mask, times the fade towards the corners.
-  let gone = false;
-  if (maskUrl) {
-    const cut = new Image();
-    cut.onload = () => {
-      if (gone) return;
-      paint.drawImage(cut, 0, 0, 256, 256);
-      paint.globalCompositeOperation = "multiply";
-      drawFade();
-      paint.globalCompositeOperation = "source-over";
-      fadeTexture.needsUpdate = true;
-    };
-    cut.src = maskUrl;
-  }
-  const cardMaterial = new THREE.MeshBasicMaterial({
-    map: texture,
-    alphaMap: fadeTexture,
-    transparent: true,
-    depthWrite: false,
-  });
-  const card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cardMaterial);
-  card.position.z = Math.min(...outline) - 0.03;
-  card.renderOrder = -1;
-  // The card belongs to the head, not to the face, so it can appear while Ditto is changing.
-  card.position.add(mesh.position);
-  head.add(card);
+
+  // The head turns around a point behind the face, as a real head does, and stays where the
+  // portrait has it: the sheet fills the view, its edges faded.
+  const xs = FACE_OVAL.map((i) => face[i * 3]);
+  const ys = FACE_OVAL.map((i) => face[i * 3 + 1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const centre = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  centre.z = sample(centre.x, centre.y);
+  const head = new THREE.Group();
+  sheet.position.set(-centre.x, -centre.y, -centre.z - 0.3);
+  head.position.set(centre.x, centre.y, 0);
+  head.add(sheet);
   scene.add(head);
 
-  // Ditto, in the face's own coordinates, so that at the end of its change it lies exactly
-  // where the face is, with the face's shape and image.
-  const outlineSize = new THREE.Vector3();
-  geometry.boundingBox!.getSize(outlineSize);
-  const ditto = createDitto(
-    {
-      centre,
-      halfWidth: outlineSize.x / 2,
-      halfHeight: outlineSize.y / 2,
-      depthAt: faceDepth(base, FACE_TRIANGLES),
-      backZ: card.position.z - mesh.position.z + 0.01,
-    },
-    texture,
-  );
-  ditto.group.position.copy(mesh.position);
+  // Ditto, in the sheet's own coordinates, so that at the end of its change it lies exactly on
+  // the face, with the face's shape and image. Its back stays just behind the face.
+  const [halfWidth, halfHeight] = [(x1 - x0) / 2, (y1 - y0) / 2];
+  let backZ = Infinity;
+  for (let k = 0; k < 48; k++) {
+    const angle = (k / 48) * Math.PI * 2;
+    backZ = Math.min(backZ, sample(centre.x + Math.cos(angle) * halfWidth, centre.y + Math.sin(angle) * halfHeight));
+  }
+  const ditto = createDitto({ centre, halfWidth, halfHeight, depthAt: sample, backZ: backZ - 0.03 }, texture);
+  ditto.group.position.copy(sheet.position);
   head.add(ditto.group);
+
+  let live = false;
   return {
     scene,
     camera,
-    live: () => mesh.visible,
+    live: () => live,
     changing: () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100,
     update(t: number, quiet: boolean) {
-      // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
-      // and the live face takes over only once the change is complete.
+      // Before: Ditto wobbles. Then it becomes the face while the head comes up around it, and
+      // the head takes over only once the change is complete.
       const begun = morphStart.current;
       const progress = begun === null ? 0 : Math.min(1, (performance.now() - begun) / TRANSFORM_MS);
       ditto.update(quiet ? 0 : t, smoothstep(0, 1, progress), begun === null && !quiet ? 1 : 0);
-      mesh.visible = progress >= 1;
-      cardMaterial.opacity = smoothstep(0.45, 1, progress);
+      live = progress >= 1;
+      ditto.group.visible = !live;
+      sheet.visible = progress > 0.45;
+      material.opacity = smoothstep(0.45, 1, progress);
       if (quiet) return;
 
       // A slow drift that never quite repeats.
@@ -210,14 +279,12 @@ function createMask(
       head.rotation.x = sway(t, 0.02, 0.27, 0.443, 1.1);
       head.rotation.z = sway(t, 0.008, 0.16, 0.29, 2.3);
       // A breath: barely there, but a face that never moves at all looks like a picture.
-      head.position.y = 0.004 * Math.sin(t * 1.3);
+      head.position.y = centre.y + 0.004 * Math.sin(t * 1.3);
     },
     dispose() {
-      gone = true;
       geometry.dispose();
       material.dispose();
-      cardMaterial.dispose();
-      fadeTexture.dispose();
+      alpha.dispose();
       ditto.dispose();
     },
   };
@@ -274,29 +341,36 @@ export function Face() {
     });
     texture.colorSpace = THREE.SRGBColorSpace;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const stage = createMask(points, texture, face.mask, eyes, morphStart);
     const motion = eyeMotion();
+    let stage: ReturnType<typeof createHead> | null = null;
+    let stop = () => {};
 
-    const start = performance.now();
-    const draw = (now: number) => {
-      const t = (now - start) / 1000;
-      // The eyes live once the face is there. With reduced motion the head keeps still, but the
-      // eyes still glance and blink: small, and what makes a face look alive.
-      const eye = stage.live() ? motion.update(t) : { x: 0, y: 0, blink: 0 };
-      applyLook(eyes, eye.x, eye.y, eye.blink);
-      stage.update(t, still);
-      renderer.render(stage.scene, stage.camera);
-    };
-    draw(start);
-    // Every frame while something moves fast (a change, a blink, a glance); about half as
-    // often while it only drifts.
-    const fast = () => stage.changing() || motion.busy((performance.now() - start) / 1000);
-    const stop = startLoop(element, draw, fast);
+    // The head's shape comes from the face step's mask: drawn once it is in (a moment).
+    void loadImage(face.mask).then((mask) => {
+      if (gone) return;
+      const shown = createHead(points, texture, mask, eyes, morphStart);
+      stage = shown;
+      const start = performance.now();
+      const draw = (now: number) => {
+        const t = (now - start) / 1000;
+        // The eyes live once the face is there. With reduced motion the head keeps still, but
+        // the eyes still glance and blink: small, and what makes a face look alive.
+        const eye = shown.live() ? motion.update(t) : { x: 0, y: 0, blink: 0 };
+        applyLook(eyes, eye.x, eye.y, eye.blink);
+        shown.update(t, still);
+        renderer.render(shown.scene, shown.camera);
+      };
+      draw(start);
+      // Every frame while something moves fast (a change, a blink, a glance); about half as
+      // often while it only drifts.
+      const fast = () => shown.changing() || motion.busy((performance.now() - start) / 1000);
+      stop = startLoop(element, draw, fast);
+    });
 
     return () => {
       gone = true;
       stop();
-      stage.dispose();
+      stage?.dispose();
       eyes.eyeMap.value.dispose();
       texture.dispose();
       renderer.dispose();
