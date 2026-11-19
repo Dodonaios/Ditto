@@ -38,7 +38,7 @@ For Anthropic: `LLM_PROVIDER=anthropic` and, for example, `LLM_MODEL=claude-opus
 - **Measurable fidelity:** a test on replies the twin never saw, against a baseline, with a blind judge. And a game for people: "Which one is real?" (Ποιο είναι το αληθινό;).
 - **Gets better with use:** under every answer, "I wouldn't say it like that" (Δεν θα το έλεγα έτσι) keeps the right wording for next time.
 - **Psychometric profile:** Big Five and what the person does in six situations, with evidence. For people to read, not for the twin.
-- **A face from the socials:** their best portrait becomes a whole 3D head whose eyes look around and blink. It always says "AI twin".
+- **A face from the socials:** their best portrait becomes a whole 3D head whose eyes look around and blink (and, with a switch, follow the cursor). You can choose another of their photos: the same one becomes the profile photo. It always says "AI twin".
 - **Everything from the page:** upload exports, see the cost before the analysis, build, compare twins, read Analytics.
 
 ## The page
