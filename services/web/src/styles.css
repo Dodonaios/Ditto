@@ -1012,49 +1012,6 @@ details.evidence[open] > summary::before {
   border: 1px solid var(--border-strong);
 }
 
-/* The living photo is not clicked to replay anything. */
-.face-photo {
-  cursor: default;
-}
-
-/* Which view of the face: the 3D mask or the living photo. */
-.face-views {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: flex;
-  padding: 2px;
-  border-radius: 999px;
-  background: rgba(21, 21, 27, 0.6);
-  border: 1px solid var(--border-strong);
-}
-
-.face-views button {
-  padding: 2px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-faint);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-
-.face-views button:hover {
-  color: var(--text-soft);
-}
-
-.face-views button[aria-pressed="true"] {
-  background: var(--violet);
-  color: #fff;
-}
-
-.face-views button:focus-visible {
-  outline: 2px solid var(--violet-text);
-  outline-offset: 1px;
-}
-
 .why {
   border-left: 3px solid var(--violet);
   padding: 2px 0 2px 14px;

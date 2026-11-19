@@ -2,8 +2,8 @@ import * as THREE from "three";
 
 import { EYE_RINGS, IRISES } from "./faceParts";
 
-// Living eyes on the portrait: they glance about, look towards the cursor, and blink, without
-// stretching the photo. Everything happens in the face's fragment shader, from a small map of
+// Living eyes on the portrait: they glance about a little and blink, without stretching the
+// photo. Everything happens in the face's fragment shader, from a small map of
 // where the eyes are in the image:
 // - a glance moves the iris inside the eye opening; where it was, the white of the eye shows;
 // - a blink slides the upper eyelid down over the eye, as skin, not as a stretched picture.
@@ -223,11 +223,9 @@ export function findEyes(image: HTMLImageElement, points: [number, number, numbe
   return true;
 }
 
-// Where the person in the photo is looking: at you, mostly, with small glances aside now and
-// then, and towards the cursor while it moves. Eyes move in quick jumps and then hold still.
-// Blinks come every few seconds, sometimes two together, often with a bigger glance.
-export type Look = { x: number; y: number; active: boolean }; // -1..1 around the face
-
+// Where the person in the photo is looking: at you, mostly, with a small glance aside now and
+// then. Eyes move in quick jumps and then hold still. Blinks come every few seconds, sometimes
+// two together, often with a glance.
 export function eyeMotion() {
   let [fromX, fromY, toX, toY] = [0, 0, 0, 0];
   let moveStart = -1;
@@ -242,7 +240,7 @@ export function eyeMotion() {
   const moveTo = (t: number, x: number, y: number, now: { x: number; y: number }) => {
     [fromX, fromY, toX, toY] = [now.x, now.y, x, y];
     moveStart = t;
-    if (Math.hypot(x - now.x, y - now.y) > 0.3 && Math.random() < 0.3 && t > blinkStart + 1) nextBlink = t + 0.02;
+    if (Math.hypot(x - now.x, y - now.y) > 0.15 && Math.random() < 0.3 && t > blinkStart + 1) nextBlink = t + 0.02;
   };
   const current = (t: number) => {
     if (moveStart < 0) return { x: toX, y: toY };
@@ -253,26 +251,20 @@ export function eyeMotion() {
 
   return {
     /** The iris offset (in iris radii, y up) and how shut the eyes are (0..1). */
-    update(t: number, look: Look) {
+    update(t: number) {
       const now = current(t);
-      if (look.active && t > moveStart + 0.25) {
-        const x = Math.max(-0.45, Math.min(0.45, look.x * 0.55));
-        const y = Math.max(-0.1, Math.min(0.12, look.y * 0.18));
-        if (Math.hypot(x - toX, y - toY) > 0.07) moveTo(t, x, y, now);
-        nextMove = t + 1.5 + Math.random() * 1.5;
-        returnAt = Infinity;
-      } else if (t > returnAt) {
-        moveTo(t, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.04, now);
+      if (t > returnAt) {
+        moveTo(t, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.03, now);
         returnAt = Infinity;
         nextMove = t + 1.5 + Math.random() * 2.5;
       } else if (t > nextMove) {
         if (Math.random() < 0.3) {
           // A glance aside, held for a moment.
           const side = Math.random() < 0.5 ? -1 : 1;
-          moveTo(t, side * (0.22 + Math.random() * 0.15), (Math.random() - 0.4) * 0.08, now);
+          moveTo(t, side * (0.14 + Math.random() * 0.1), (Math.random() - 0.4) * 0.05, now);
           returnAt = t + 0.6 + Math.random() * 0.8;
         } else {
-          moveTo(t, (Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.05, now);
+          moveTo(t, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.04, now);
         }
         nextMove = t + 1.2 + Math.random() * 2.8;
       }
@@ -294,23 +286,6 @@ export function eyeMotion() {
     busy(t: number) {
       return (moveStart >= 0 && t - moveStart < SACCADE + 0.02) || (blinkStart >= 0 && t - blinkStart < BLINK);
     },
-  };
-}
-
-/** Where the pointer is around an element, and whether it moved in the last moments. */
-export function followPointer(element: HTMLElement) {
-  let [x, y, at] = [0, 0, -Infinity];
-  const onMove = (event: PointerEvent) => {
-    const box = element.getBoundingClientRect();
-    const reach = Math.max(box.width, 240) * 1.6;
-    x = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / reach));
-    y = Math.max(-1, Math.min(1, -(event.clientY - (box.top + box.height * 0.42)) / reach));
-    at = performance.now();
-  };
-  window.addEventListener("pointermove", onMove, { passive: true });
-  return {
-    look: (): Look => ({ x, y, active: performance.now() - at < 2500 }),
-    stop: () => window.removeEventListener("pointermove", onMove),
   };
 }
 

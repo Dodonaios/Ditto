@@ -3,19 +3,9 @@ import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
 import { createDitto, faceDepth } from "./dittoBlob";
-import {
-  applyLook,
-  type EyeUniforms,
-  eyeMotion,
-  eyeUniforms,
-  findEyes,
-  followPointer,
-  type Look,
-  withEyes,
-} from "./faceEyes";
+import { applyLook, type EyeUniforms, eyeMotion, eyeUniforms, findEyes, withEyes } from "./faceEyes";
 import { FACE_TRIANGLES } from "./faceMesh";
 import { FACE_OVAL } from "./faceParts";
-import { createLivePhoto } from "./livePhoto";
 import { pixelRatio, startLoop } from "./renderLoop";
 
 // How opaque the face is, by how many triangles a point is from the outline: it fades into
@@ -70,17 +60,6 @@ const smoothstep = (a: number, b: number, x: number) => {
 const sway = (t: number, amount: number, f1: number, f2: number, phase: number) =>
   amount * (0.62 * Math.sin(t * f1 + phase) + 0.38 * Math.sin(t * f2 + phase * 1.7));
 
-// Which view of the face: the 3D mask, or the living photo (livePhoto.ts). Kept in this browser.
-type View = "mask" | "photo";
-const VIEW_KEY = "ditto.faceView";
-function savedView(): View {
-  try {
-    return window.localStorage.getItem(VIEW_KEY) === "photo" ? "photo" : "mask";
-  } catch {
-    return "mask";
-  }
-}
-
 // How the twin appears: Ditto wobbles, then transforms into the face (see dittoBlob.ts).
 type Phase = "ditto" | "transform" | "face";
 const WOBBLE_MS = 1300;
@@ -88,8 +67,7 @@ const TRANSFORM_MS = 1500;
 
 // The person's face in 3D: their portrait laid on the 478 points found in it.
 // Lit softly, so its depth shows as the head turns; its edges fade into the portrait behind.
-// The head drifts a little and turns a touch towards the cursor; the eyes glance and blink
-// (faceEyes.ts). The twin has no voice, so the mouth stays still.
+// The head drifts a little; the eyes glance and blink (faceEyes.ts). The twin has no voice, so the mouth stays still.
 // A mask, not a photorealistic head, and always labelled as an AI twin.
 function createMask(
   points: [number, number, number][],
@@ -212,13 +190,12 @@ function createMask(
   );
   ditto.group.position.copy(mesh.position);
   head.add(ditto.group);
-  const follow = { x: 0, y: 0 };
   return {
     scene,
     camera,
     live: () => mesh.visible,
     changing: () => morphStart.current !== null && performance.now() - morphStart.current < TRANSFORM_MS + 100,
-    update(t: number, dt: number, look: Look, quiet: boolean) {
+    update(t: number, quiet: boolean) {
       // Before: Ditto wobbles. Then it becomes the face; the portrait card comes up behind it,
       // and the live face takes over only once the change is complete.
       const begun = morphStart.current;
@@ -228,12 +205,9 @@ function createMask(
       cardMaterial.opacity = smoothstep(0.45, 1, progress);
       if (quiet) return;
 
-      // A slow drift that never quite repeats, and a turn towards the cursor while it moves.
-      const k = 1 - Math.exp(-dt * 2);
-      follow.x += ((look.active ? look.x : 0) - follow.x) * k;
-      follow.y += ((look.active ? look.y : 0) - follow.y) * k;
-      head.rotation.y = sway(t, 0.055, 0.21, 0.347, 0) + follow.x * 0.06;
-      head.rotation.x = sway(t, 0.02, 0.27, 0.443, 1.1) - follow.y * 0.035;
+      // A slow drift that never quite repeats.
+      head.rotation.y = sway(t, 0.055, 0.21, 0.347, 0);
+      head.rotation.x = sway(t, 0.02, 0.27, 0.443, 1.1);
       head.rotation.z = sway(t, 0.008, 0.16, 0.29, 2.3);
       // A breath: barely there, but a face that never moves at all looks like a picture.
       head.position.y = 0.004 * Math.sin(t * 1.3);
@@ -249,11 +223,9 @@ function createMask(
   };
 }
 
-// The person's face, in the view the visitor picks: the 3D mask or the living photo.
 export function Face() {
   const [face, setFace] = useState<FaceInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("ditto");
-  const [view, setView] = useState<View>(savedView);
   const holder = useRef<HTMLDivElement>(null);
   // When the face started to grow out of Ditto; null while Ditto is still itself.
   const morphStart = useRef<number | null>(null);
@@ -280,19 +252,9 @@ export function Face() {
       .catch(() => setFace({ available: false }));
   }, []);
 
-  // Ditto changes into the mask; the photo is simply there.
   useEffect(() => {
-    if (face?.available && view === "mask") return play();
-  }, [face, view, play]);
-
-  const choose = (next: View) => {
-    setView(next);
-    try {
-      window.localStorage.setItem(VIEW_KEY, next);
-    } catch {
-      // Not kept: this browser stores nothing for the page.
-    }
-  };
+    if (face?.available) return play();
+  }, [face, play]);
 
   useEffect(() => {
     const element = holder.current;
@@ -312,25 +274,17 @@ export function Face() {
     });
     texture.colorSpace = THREE.SRGBColorSpace;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const stage =
-      view === "photo"
-        ? createLivePhoto(points, texture, face.mask, eyes)
-        : createMask(points, texture, face.mask, eyes, morphStart);
-    const pointer = followPointer(element);
+    const stage = createMask(points, texture, face.mask, eyes, morphStart);
     const motion = eyeMotion();
 
     const start = performance.now();
-    let last = start;
     const draw = (now: number) => {
       const t = (now - start) / 1000;
-      const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
-      last = now;
-      const look = pointer.look();
-      // The eyes live once the face is there. With reduced motion the head and the view keep
-      // still, but the eyes still glance and blink: small, and what makes a face look alive.
-      const eye = stage.live() ? motion.update(t, look) : { x: 0, y: 0, blink: 0 };
+      // The eyes live once the face is there. With reduced motion the head keeps still, but the
+      // eyes still glance and blink: small, and what makes a face look alive.
+      const eye = stage.live() ? motion.update(t) : { x: 0, y: 0, blink: 0 };
       applyLook(eyes, eye.x, eye.y, eye.blink);
-      stage.update(t, dt, look, still);
+      stage.update(t, still);
       renderer.render(stage.scene, stage.camera);
     };
     draw(start);
@@ -342,37 +296,19 @@ export function Face() {
     return () => {
       gone = true;
       stop();
-      pointer.stop();
       stage.dispose();
       eyes.eyeMap.value.dispose();
       texture.dispose();
       renderer.dispose();
       element.removeChild(renderer.domElement);
     };
-  }, [face, view]);
+  }, [face]);
 
   if (!face?.available) return null;
-  const replay = view === "mask" && phase === "face";
   return (
-    <div
-      className={view === "mask" ? "face" : "face face-photo"}
-      onClick={() => replay && play()}
-      title={view === "mask" ? "Πάτα για να το ξαναδείς" : undefined}
-    >
-      <div className="face-canvas" ref={holder} key={view} />
+    <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
+      <div className="face-canvas" ref={holder} />
       <span className="face-badge">AI twin</span>
-      <div className="face-views" role="group" aria-label="Όψη προσώπου" onClick={(event) => event.stopPropagation()}>
-        {(
-          [
-            ["mask", "3D"],
-            ["photo", "Φωτογραφία"],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={view === id} onClick={() => choose(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
