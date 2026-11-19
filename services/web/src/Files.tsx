@@ -25,8 +25,10 @@ const day = (iso: string) => new Date(iso).toLocaleString("el-GR", { day: "numer
 
 type BuildStatus = { running: boolean };
 
-export function Files() {
+export function Files({ active }: { active: string }) {
   const [found, setFound] = useState<FilesResponse | null>(null);
+  // One twin at a time: the one open on the page, to start with.
+  const [chosen, setChosen] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -79,25 +81,49 @@ export function Files() {
 
   if (failed) return <p className="notice">Ο builder δεν απαντά.</p>;
   if (found === null) return <Loading lines={5} />;
-  const total = found.files.reduce((sum, row) => sum + row.bytes, 0);
-  const twins = new Set(found.files.map((row) => row.twin)).size;
+  const twin = chosen ?? (found.twins.some((item) => item.id === active) ? active : (found.twins[0]?.id ?? null));
+  const rows = found.files.filter((row) => row.twin === twin);
+  const total = rows.reduce((sum, row) => sum + row.bytes, 0);
   return (
     <section className="files">
       <h2>Αρχεία</h2>
       <p className="hint">
-        Ό,τι ανέβασες σε κάθε δικό σου twin, το νεότερο πρώτο. Με το ✕ σβήνεις ένα αρχείο (ή ένα zip, όπως ανοίχτηκε).
-        Μετά τα δωρεάν βήματα ξαναχτίζονται μόνα τους, για να φύγει από τα δεδομένα και τη μνήμη του twin. Ο Άρης
-        έρχεται από το repo και δεν αλλάζει από εδώ.
+        Ό,τι ανέβασες σε ένα twin, το νεότερο πρώτο. Με το ✕ σβήνεις ένα αρχείο (ή ένα zip, όπως ανοίχτηκε). Μετά τα
+        δωρεάν βήματα ξαναχτίζονται μόνα τους, για να φύγει από τα δεδομένα και τη μνήμη του twin. Ο Άρης έρχεται από το
+        repo και δεν αλλάζει από εδώ.
       </p>
+      {found.twins.length === 0 ? (
+        <p className="notice">Δεν έχεις ακόμα δικό σου twin με αρχεία.</p>
+      ) : (
+        <label className="twin-pick">
+          <span className="hint" style={{ margin: 0 }}>
+            Twin
+          </span>
+          <select
+            value={twin ?? ""}
+            onChange={(event) => {
+              setChosen(event.target.value);
+              setAsking(null);
+              setMessage(null);
+            }}
+            aria-label="Ποιου twin τα αρχεία"
+          >
+            {found.twins.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {message && <p className="notice good">{message}</p>}
       {problem && <p className="notice">{problem}</p>}
-      {found.files.length === 0 ? (
-        <p className="notice">Δεν έχεις ανεβάσει ακόμα αρχεία σε κάποιο twin.</p>
+      {twin === null ? null : rows.length === 0 ? (
+        <p className="notice">Δεν έχεις ανεβάσει ακόμα αρχεία σε αυτό το twin.</p>
       ) : (
         <div className="card">
           <p className="hint" style={{ marginTop: 0 }}>
-            {found.files.length} {found.files.length === 1 ? "ανέβασμα" : "ανεβάσματα"}, {size(total)}, σε {twins}{" "}
-            {twins === 1 ? "twin" : "twins"}.
+            {rows.length} {rows.length === 1 ? "ανέβασμα" : "ανεβάσματα"}, {size(total)}.
           </p>
           <div className="analytics-scroll">
             <table className="analytics-table files-table">
@@ -105,21 +131,19 @@ export function Files() {
                 <tr>
                   <th>Αρχείο</th>
                   <th>Είδος</th>
-                  <th>Twin</th>
                   <th>Μέγεθος</th>
                   <th>Ανέβηκε</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {found.files.map((row) => (
+                {rows.map((row) => (
                   <tr key={keyOf(row)}>
                     <td className="file-name" title={row.name}>
                       {row.name}
                       {row.files > 1 && <span className="file-count"> · {row.files} αρχεία</span>}
                     </td>
                     <td>{KINDS[row.kind] ?? row.kind}</td>
-                    <td>{nameOf(row.twin)}</td>
                     <td className="num">{size(row.bytes)}</td>
                     <td>{day(row.modified)}</td>
                     <td className="file-actions">

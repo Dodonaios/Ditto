@@ -2,7 +2,8 @@
 // first; then the person's own twins, and a card to make a new one.
 import { useState } from "react";
 
-import { type ProfileCard, maskStyle, profileName, traitPhrase } from "./api";
+import { type ProfileCard, fidelityPhrase, maskStyle, profileName, traitPhrase } from "./api";
+import { Spend } from "./Spend";
 import { Ditto } from "./Ditto";
 import { ColumnsIcon, PlusIcon } from "./Icons";
 
@@ -96,11 +97,7 @@ function Card({
                 : "χωρίς ψυχομετρικό ακόμα"}
             </dd>
             <dt>Πιστότητα</dt>
-            <dd>
-              {card.fidelity
-                ? `κερδίζει το baseline ${card.fidelity.wins}–${card.fidelity.losses}`
-                : "χωρίς τεστ ακόμα"}
-            </dd>
+            <dd>{card.fidelity ? fidelityPhrase(card.fidelity.wins, card.fidelity.losses) : "χωρίς τεστ ακόμα"}</dd>
           </dl>
         </>
       ) : (
@@ -236,6 +233,7 @@ export function Profiles({
         ))}
         <NewCard open={creating} setOpen={setCreating} onCreate={onCreate} />
       </div>
+      <Spend />
       {comparable > 0 && (
         <div className="card compare-teaser">
           <ColumnsIcon />

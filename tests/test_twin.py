@@ -474,6 +474,8 @@ def test_style_fingerprint_measures_how_he_writes_to_each_person(root):
     assert people["eleni"]["greeklish"] == 0.0  # Greek with his mother
     assert people["emails"]["capitals"] > 0.9 and people["emails"]["words"] > 20
     assert found["overall"]["emoji"] == 0.0
+    # Everyone together is in chats: his long emails do not make him look wordy in a chat.
+    assert found["overall"]["words"] < 6
     assert all("text" not in row for row in found["people"])  # numbers only
 
 
@@ -571,7 +573,7 @@ def test_prompt_holds_the_measured_style_for_each_person(root):
     assert "Greek in Latin letters always (100%)" in friend and "emoji never" in friend
     mother = next(line for line in system.splitlines() if "(id: eleni)" in line)
     assert "Greek in Latin letters never (0%)" in mother
-    assert "Everyone together" in system
+    assert "In chats, everyone together" in system
     assert engine.measured_block(None) == ""  # before the data is split, no numbers
 
 
@@ -775,3 +777,103 @@ def test_analytics_shows_each_built_twin_in_numbers(root):
     assert twin["memories"] > 0 and twin["corrections"] == 0
     assert twin["fidelity"] is None  # no replay test yet
     assert body["highlights"]["tersest"]["twin"] == twin["id"]
+
+
+def test_the_test_summary_says_how_each_engine_and_the_person_write(tmp_path):
+    from ditto_twin import analytics
+
+    report = {
+        "cases": 2,
+        "engines": {"twin": {}, "baseline": {}},
+        "judge": {
+            "pairs": {"twin vs baseline": {"twin": 1, "baseline": 1, "tie": 0}},
+            "engines": {"twin": {"meaning": 2.5, "style": 3.5}, "baseline": {"meaning": 2.0}},
+        },
+        "rows": [
+            {
+                "reference": ["nai", "ela"],
+                "answers": {"twin": ["nai re"], "baseline": ["Ναι, φυσικά! 😊 Θα έρθω."]},
+            },
+            {"reference": ["oxi"], "answers": {"twin": ["oxi", "avrio"], "baseline": []}},
+        ],
+    }
+    path = tmp_path / "replay_report.json"
+    path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+
+    found = analytics.test_summary(path)
+
+    assert found["real"] == {
+        "words": 1.0,
+        "burst": 1.5,
+        "emoji": 0.0,
+        "greeklish": 1.0,
+        "capitals": 0.0,
+    }
+    twin, base = found["engines"]["twin"], found["engines"]["baseline"]
+    assert twin["writes"]["burst"] == 1.5 and twin["wins"] == 1 and twin["losses"] == 1
+    assert twin["style"] == 3.5 and base["meaning"] == 2.0 and base["wins"] is None
+    # An empty answer is not an answer: it counts in no average.
+    assert base["writes"]["burst"] == 1.0 and base["writes"]["emoji"] == 1.0
+    assert analytics.test_summary(None) is None
+
+
+def test_moves_unknown_is_not_zero(root):
+    from ditto_twin import analytics
+
+    # The fake analysis writes no "Move:" markers: unknown, not "none".
+    assert analytics.persona_counts(root)["moves"] is None
+
+
+def test_the_first_twins_stores_go_only_once_it_is_emptied(tmp_path, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    monkeypatch.delenv("DITTO_DATA_ROOT", raising=False)
+    monkeypatch.delenv("SUBJECT_ID", raising=False)
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_MEMORY", str(tmp_path / "memory"))
+    monkeypatch.setenv("DITTO_REPORTS", str(tmp_path / "reports"))
+    (tmp_path / "own/subject_01/raw").mkdir(parents=True)
+    (tmp_path / "memory/subject_01").mkdir(parents=True)
+    client = TestClient(twin_app.app)
+
+    # Still holding data: nothing goes.
+    assert client.post("/profiles/subject_01/forget").json() == {"forgotten": False}
+    (tmp_path / "own/subject_01/raw").rmdir()
+    assert client.post("/profiles/subject_01/forget").json() == {"forgotten": True}
+    assert not (tmp_path / "memory/subject_01").exists()
+
+
+def test_the_ledger_counts_what_calls_really_used(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ditto_llm import ledger
+    from ditto_llm.openai import OpenAILLM
+
+    monkeypatch.setenv("DITTO_LEDGER", str(tmp_path / "ledger"))
+    monkeypatch.setenv("DITTO_SERVICE", "twin")
+    llm = OpenAILLM(model="gpt-6-luna", api_key="sk-test-" + "x" * 30)
+    response = SimpleNamespace(
+        status="completed",
+        incomplete_details=None,
+        output=[],
+        output_parsed=None,
+        output_text="ok",
+        usage=SimpleNamespace(input_tokens=1_000_000, output_tokens=200_000),
+    )
+    llm._client = SimpleNamespace(responses=SimpleNamespace(create=lambda **kwargs: response))
+
+    assert llm.text("system", "prompt") == "ok"
+    ledger.record("anthropic:some-model", 10, 5)  # no known price: counted, not priced
+
+    found = ledger.summary()
+    assert found["calls"] == 2 and found["unpriced_calls"] == 1
+    assert found["input_tokens"] == 1_000_010 and found["output_tokens"] == 200_005
+    assert found["usd"] == round(0.10 + 0.2 * 0.50, 4)  # gpt-6-luna: 0.10 $ in, 0.50 $ out
+    assert found["by_service"]["twin"]["calls"] == 2
+    # Counts only: no prompt, no answer.
+    written = (tmp_path / "ledger" / "twin.jsonl").read_text(encoding="utf-8")
+    assert "prompt" not in written and "system" not in written
+
+    monkeypatch.delenv("DITTO_LEDGER")
+    ledger.record("openai:gpt-6-luna", 1, 1)  # without a ledger folder, nothing is written
+    assert ledger.summary()["calls"] == 0

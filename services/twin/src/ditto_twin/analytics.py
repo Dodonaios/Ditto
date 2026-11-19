@@ -6,12 +6,15 @@ Nothing is estimated for the page, and nothing is made up: a twin without a prof
 test shows that it has none.
 """
 
+import json
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
 
 from ditto_schema.persona import load_persona
 from ditto_schema.psychometrics import TRAITS, load_profile
+
+from .style import EMOJI, GREEK, LATIN
 
 LEVEL_VALUE = {"low": 0, "medium": 1, "high": 2}
 MIN_SHARED_TRAITS = 3  # fewer known traits in common say nothing about two people
@@ -55,8 +58,61 @@ def persona_counts(root: Path) -> dict | None:
         "style": len(model.style),
         "preferences": len(model.preferences),
         "decision_patterns": len(model.decision_patterns),
-        "moves": moves,
+        # None, not 0: a Persona Model made before moves were recorded has none written down.
+        "moves": moves or None,
         "topics": [topic for topic, _ in topics.most_common(TOPICS)],
+    }
+
+
+def _message_stats(answers: list[list[str]]) -> dict | None:
+    """How a set of answers is written: words per message, messages per answer, and the shares
+    of messages with emoji, in Latin letters only, and starting with a capital."""
+    given = [answer for answer in answers if any(text.strip() for text in answer)]
+    messages = [text for answer in given for text in answer if text.strip()]
+    if not messages:
+        return None
+    lettered = [text for text in messages if GREEK.search(text) or LATIN.search(text)]
+    latin = [text for text in lettered if LATIN.search(text) and not GREEK.search(text)]
+    capitals = [text for text in lettered if text.lstrip()[:1].isupper()]
+
+    def share(part: list[str], whole: list[str]) -> float:
+        return round(len(part) / len(whole), 2) if whole else 0.0
+
+    return {
+        "words": round(sum(len(text.split()) for text in messages) / len(messages), 1),
+        "burst": round(len(messages) / len(given), 2),
+        "emoji": share([text for text in messages if EMOJI.search(text)], messages),
+        "greeklish": share(latin, lettered),
+        "capitals": share(capitals, lettered),
+    }
+
+
+def test_summary(report: Path | None) -> dict | None:
+    """The last replay test of a twin, per engine and for the real replies: how each one
+    writes, and what the blind judge said. None before any test."""
+    if report is None:
+        return None
+    try:
+        data = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    rows = data.get("rows") or []
+    judge = data.get("judge") or {}
+    engines = {}
+    for name in data.get("engines") or {}:
+        judged = (judge.get("engines") or {}).get(name) or {}
+        tally = (judge.get("pairs") or {}).get(f"{name} vs baseline") or {}
+        engines[name] = {
+            "writes": _message_stats([row.get("answers", {}).get(name, []) for row in rows]),
+            "meaning": judged.get("meaning"),
+            "style": judged.get("style"),
+            "wins": tally.get(name) if tally else None,
+            "losses": tally.get("baseline") if tally else None,
+        }
+    return {
+        "cases": data.get("cases", len(rows)),
+        "engines": engines,
+        "real": _message_stats([row.get("reference", []) for row in rows]),
     }
 
 

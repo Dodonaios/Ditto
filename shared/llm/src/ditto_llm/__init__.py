@@ -72,3 +72,6 @@ def from_env() -> LLM | None:
     from .anthropic import AnthropicLLM
 
     return AnthropicLLM(model=model, api_key=key)
+
+
+from . import ledger as ledger  # noqa: E402  (what each call really used)

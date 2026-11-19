@@ -220,12 +220,28 @@ export type AnalyticsTwin = {
     style: number;
     preferences: number;
     decision_patterns: number;
-    moves: number;
+    moves: number | null; // null: none written down (a model made before moves were recorded)
     topics: string[];
   } | null;
-  style: StyleMeasures | null;
+  style: StyleMeasures | null; // in chats, everyone together
   fidelity: { engine: string; wins: number; losses: number; ties: number } | null;
+  // The last replay test: how each engine and the real replies are written, and the judge.
+  test: {
+    cases: number;
+    engines: Record<
+      string,
+      {
+        writes: TestWrites | null;
+        meaning: number | null;
+        style: number | null;
+        wins: number | null;
+        losses: number | null;
+      }
+    >;
+    real: TestWrites | null;
+  } | null;
 };
+export type TestWrites = { words: number; burst: number; emoji: number; greeklish: number; capitals: number };
 export type AnalyticsResponse = {
   twins: AnalyticsTwin[];
   highlights: {
@@ -254,6 +270,21 @@ export const LEVEL_NAMES: Record<string, string> = {
   unknown: "άγνωστο",
 };
 export const CERTAINTY_NAMES: Record<string, string> = { low: "χαμηλή", medium: "μέτρια", high: "υψηλή" };
+
+// The last replay test in words that say what happened: winning, losing or even.
+export function fidelityPhrase(wins: number, losses: number): string {
+  if (wins > losses) return `κερδίζει το baseline ${wins}–${losses}`;
+  if (wins < losses) return `χάνει από το baseline ${wins}–${losses}`;
+  return `ισοπαλία με το baseline ${wins}–${losses}`;
+}
+
+// What the LLM really cost so far, from the tokens the provider reported.
+export type SpendResponse = {
+  calls: number;
+  usd: number;
+  unpriced_calls: number;
+  since: string | null;
+};
 
 export function traitPhrase(trait: string, level: "low" | "high"): string {
   const words = TRAIT_WORDS[trait] ?? { name: trait };

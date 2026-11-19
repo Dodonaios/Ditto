@@ -64,9 +64,9 @@ CHAT_RULES = """\
 and script, the same length, case, punctuation and humour. If {name} writes Greek in \
 Latin letters to this person, so do you. Use the style profile whose audience is \
 this person; if there is none, use the one for "everyone".
-- Keep to the measured numbers for this person, or to those for everyone together if \
-this person is not listed: words per message, messages in a row, emoji, script and \
-capitals. Where emoji are never or almost never used, use none.
+- Keep to the measured numbers for this person, or to those for everyone together in \
+chats if this person is not listed: words per message, messages in a row, emoji, script \
+and capitals. Where emoji are never or almost never used, use none.
 - Make the moves listed among the habits of that style profile when the moment calls \
 for them: they are what {name} does in a reply, not only how {name} writes it.
 - You are shown some of your own real replies to messages like this one. They show how \
@@ -290,7 +290,7 @@ def measured_block(fingerprint: dict | None) -> str:
         _measured_line(labels.get(row["id"], f"To {row['name']} (id: {row['id']})"), row)
         for row in fingerprint["people"][:MEASURED_PEOPLE]
     ]
-    lines.append(_measured_line("Everyone together", fingerprint["overall"]))
+    lines.append(_measured_line("In chats, everyone together", fingerprint["overall"]))
     return (
         "## Measured in your own messages\n"
         "Counted in the messages you really wrote, so they are exact. Keep to them.\n"

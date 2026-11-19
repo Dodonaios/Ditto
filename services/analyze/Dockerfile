@@ -9,5 +9,6 @@ COPY shared/llm /app/shared/llm
 COPY services/analyze /app/services/analyze
 RUN pip install --no-cache-dir /app/shared/schema /app/shared/llm /app/services/analyze
 
+RUN mkdir -p /ledger && chmod 1777 /ledger
 ENTRYPOINT ["python", "-m", "ditto_analyze"]
 CMD ["check"]

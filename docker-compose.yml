@@ -38,7 +38,11 @@ services:
       # Η δεύτερη μηχανή: ο server που σερβίρει το Krikri με το LoRA (βλ. lora-server).
       TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
       TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
+      # Τι ξόδεψε πραγματικά το LLM: μόνο tokens ανά κλήση, ποτέ περιεχόμενο.
+      DITTO_LEDGER: /ledger
+      DITTO_SERVICE: twin
     volumes:
+      - ledger:/ledger
       # Και οι δύο χώροι, μόνο για ανάγνωση: ο Άρης (.demo-out) και τα δικά σου δεδομένα
       # (ο φάκελος DATA_DIR, ή αλλιώς το volume own-data, πάντα εκτός repo).
       - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root:ro
@@ -97,7 +101,10 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      DITTO_LEDGER: /ledger
+      DITTO_SERVICE: builder
     volumes:
+      - ledger:/ledger
       # Ο μόνος που γράφει στα δικά σου δεδομένα: όταν ανεβάζεις exports και χτίζεις.
       - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root
       - ${DATA_DIR:-own-data}:/own-root
@@ -152,7 +159,10 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      DITTO_LEDGER: /ledger
+      DITTO_SERVICE: analyze
     volumes:
+      - ledger:/ledger
       - ./.demo-out/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ./.demo-out/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ./.demo-out/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
@@ -200,6 +210,7 @@ services:
       dockerfile: services/analyze/Dockerfile
     environment: *llm
     volumes:
+      - ledger:/ledger
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis
@@ -243,7 +254,10 @@ services:
       TWIN_EXAMPLES: ${TWIN_EXAMPLES:-}
       TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
       TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
+      DITTO_LEDGER: /ledger
+      DITTO_SERVICE: eval
     volumes:
+      - ledger:/ledger
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/normalized:/data/normalized:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/split:/data/split:ro
       - ${DATA_DIR:-./.demo-out}/${SUBJECT_ID:-subject_01}/analysis:/data/analysis:ro
@@ -310,3 +324,4 @@ volumes:
   state:
   memory:
   reports:
+  ledger:

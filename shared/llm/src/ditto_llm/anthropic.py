@@ -3,7 +3,7 @@
 import anthropic
 from pydantic import BaseModel, ValidationError
 
-from . import LLMError
+from . import LLMError, ledger
 
 # If the model declines a request, the API retries it on a fallback model in the same call.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -50,6 +50,16 @@ class AnthropicLLM:
                 messages=[{"role": "user", "content": prompt}],
             ) as stream:
                 message = stream.get_final_message()
+            usage = getattr(message, "usage", None)
+            if usage is not None:
+                # Cached input is counted as input: an upper bound, since it costs less.
+                ledger.record(
+                    self.name,
+                    (getattr(usage, "input_tokens", 0) or 0)
+                    + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+                    + (getattr(usage, "cache_read_input_tokens", 0) or 0),
+                    getattr(usage, "output_tokens", 0) or 0,
+                )
         except anthropic.AuthenticationError as error:
             raise LLMError("The LLM API key was rejected.") from error
         except anthropic.RateLimitError as error:

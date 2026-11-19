@@ -99,8 +99,11 @@ def _measure(root: Path) -> dict | None:
         if len(texts[key]) >= MIN_MESSAGES
     ]
     people.sort(key=lambda row: row["messages"], reverse=True)
-    everything = [t for lines in texts.values() for t in lines]
-    runs = [r for values in bursts.values() for r in values]
+    # Everyone together, in chats: emails are far longer and have their own row, and with
+    # them in, a person who writes four words in a chat would look like one who writes eight.
+    chats = [key for key in texts if key != "emails"]
+    everything = [t for key in chats for t in texts[key]]
+    runs = [r for key in chats for r in bursts[key]]
     return {
         "overall": measures(everything, runs) if everything else None,
         "people": people,

@@ -463,26 +463,24 @@ export function App() {
           <ColumnsIcon size={20} />
           <span className="rail-label">Σύγκριση</span>
         </button>
-        <div className="rail-foot">
-          <button
-            className={"rail-item" + (view === "files" ? " active" : "")}
-            onClick={() => goView("files")}
-            title="Ό,τι ανέβασες σε κάθε twin, για να το δεις ή να το σβήσεις"
-            aria-label="Αρχεία"
-          >
-            <DocIcon size={20} />
-            <span className="rail-label">Αρχεία</span>
-          </button>
-          <button
-            className={"rail-item" + (view === "analytics" ? " active" : "")}
-            onClick={() => goView("analytics")}
-            title="Η προσωπικότητα κάθε twin σε νούμερα"
-            aria-label="Analytics"
-          >
-            <ChartIcon size={20} />
-            <span className="rail-label">Analytics</span>
-          </button>
-        </div>
+        <button
+          className={"rail-item" + (view === "files" ? " active" : "")}
+          onClick={() => goView("files")}
+          title="Ό,τι ανέβασες σε κάθε twin, για να το δεις ή να το σβήσεις"
+          aria-label="Αρχεία"
+        >
+          <DocIcon size={20} />
+          <span className="rail-label">Αρχεία</span>
+        </button>
+        <button
+          className={"rail-item" + (view === "analytics" ? " active" : "")}
+          onClick={() => goView("analytics")}
+          title="Η προσωπικότητα κάθε twin σε νούμερα"
+          aria-label="Analytics"
+        >
+          <ChartIcon size={20} />
+          <span className="rail-label">Analytics</span>
+        </button>
       </nav>
 
       <main className="page">
@@ -512,7 +510,7 @@ export function App() {
           <>
             {brand}
             <div className="stage" key="files">
-              <Files />
+              <Files active={activeId} />
             </div>
           </>
         )}
@@ -521,7 +519,7 @@ export function App() {
           <>
             {brand}
             <div className="stage" key="analytics">
-              <Analytics />
+              <Analytics active={activeId} />
             </div>
           </>
         )}
