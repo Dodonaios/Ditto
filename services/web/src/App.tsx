@@ -12,7 +12,9 @@ import {
   getCached,
   getJson,
   maskStyle,
+  prefetch,
   profileName,
+  settled,
 } from "./api";
 import { Build } from "./Build";
 import { Compare } from "./Compare";
@@ -30,6 +32,14 @@ import { StyleCard } from "./StyleCard";
 import { Twin } from "./Twin";
 
 type Step = "build" | "data" | "persona" | "twin" | "eval";
+
+// What each step asks for first: loaded as the pointer comes over the step, so it is there
+// when the step opens.
+const STEP_DATA: Partial<Record<Step, string[]>> = {
+  persona: ["/api/persona", "/api/psychometrics", "/api/style"],
+  twin: ["/api/psychometrics", "/api/style"],
+  eval: ["/api/eval"],
+};
 
 // From the raw data to the answers, in order. A twin that is ready opens at "Μίλα".
 const STEPS: { key: Step; label: string; hint: string }[] = [
@@ -111,6 +121,8 @@ function Stepper({ step, overview, onStep }: { step: Step; overview: Overview; o
             {index > 0 && <span className={`stepper-line ${done ? "done" : ""}`} />}
             <button
               className={`stepper-item ${state}`}
+              onPointerEnter={() => prefetch(STEP_DATA[item.key] ?? [])}
+              onFocus={() => prefetch(STEP_DATA[item.key] ?? [])}
               onClick={() => onStep(item.key)}
               title={item.hint}
               aria-label={item.label}
@@ -240,6 +252,11 @@ function PersonBar({ overview, title }: { overview: Overview; title: string }) {
 type Motion = "forward" | "back" | "swap";
 
 const TRANSITION_GRACE_MS = 500;
+// How long a change of view waits for the new view's data before it moves anyway. The browser
+// takes a picture of the new view as the move starts: taken while the view still says
+// "loading", the content that arrives during the move is squeezed into that small picture.
+const SETTLE_MS = 900;
+const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 function transition(motion: Motion, update: () => void) {
   const doc = document as Document & {
@@ -264,7 +281,13 @@ function transition(motion: Motion, update: () => void) {
     done = true;
     flushSync(update);
   };
-  const started = doc.startViewTransition(change);
+  const started = doc.startViewTransition(async () => {
+    change();
+    // Let the new view ask for its data, wait for it, and let it draw what came.
+    await pause(0);
+    await settled(SETTLE_MS);
+    await pause(30);
+  });
   // A transition that is skipped (the page was hidden, or it took too long) rejects these:
   // expected, and nothing to report.
   for (const promise of [started.ready, started.finished, started.updateCallbackDone]) {

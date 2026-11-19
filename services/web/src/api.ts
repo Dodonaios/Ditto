@@ -320,10 +320,42 @@ export function getCached<T>(url: string): Promise<T> {
   return found;
 }
 
-export async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+// The requests the page is waiting for. A change of view waits until there are none (or a
+// moment has passed), so it shows the new view whole (App.tsx, transition).
+let loading = 0;
+const waiting: (() => void)[] = [];
+
+function track<T>(request: Promise<T>): Promise<T> {
+  loading += 1;
+  const done = () => {
+    loading -= 1;
+    if (loading === 0) waiting.splice(0).forEach((resolve) => resolve());
+  };
+  request.then(done, done);
+  return request;
+}
+
+/** Resolves when no request is in flight, or after `limitMs`, whichever comes first. */
+export function settled(limitMs: number): Promise<void> {
+  if (loading === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    window.setTimeout(resolve, limitMs);
+  });
+}
+
+export function getJson<T>(url: string): Promise<T> {
+  return track(
+    fetch(url).then((res) => {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json() as Promise<T>;
+    }),
+  );
+}
+
+/** Start loading what a view will ask for, before it is opened (on hover, for instance). */
+export function prefetch(urls: string[]) {
+  for (const url of urls) getCached(url).catch(() => undefined);
 }
 
 export async function postJson<T>(url: string, body: unknown): Promise<T> {
