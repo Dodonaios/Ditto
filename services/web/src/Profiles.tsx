@@ -2,7 +2,7 @@
 // first; then the person's own twins, and a card to make a new one.
 import { useState } from "react";
 
-import { type ProfileCard, fidelityPhrase, maskStyle, profileName, traitPhrase } from "./api";
+import { count, type ProfileCard, fidelityPhrase, maskStyle, profileName, traitPhrase } from "./api";
 import { Spend } from "./Spend";
 import { Ditto } from "./Ditto";
 import { ColumnsIcon, PlusIcon } from "./Icons";
@@ -26,7 +26,15 @@ function Card({
   // The open twin's face carries over to its page (see "twin-face" in styles.css).
   const face = active ? { viewTransitionName: "twin-face" } : {};
   return (
-    <article className={`profile-card ${demo ? "demo" : ""} ${active ? "active" : ""}`}>
+    <article
+      className={`profile-card ${demo ? "demo" : ""} ${active ? "active" : ""}`}
+      // The whole card opens the twin at what it learned (or where its build stands). Its
+      // buttons and the question before a deletion keep their own clicks.
+      onClick={(event) => {
+        if (asking || (event.target as HTMLElement).closest("button, .card-ask")) return;
+        onOpen(ready ? "persona" : undefined);
+      }}
+    >
       {card.deletable && !asking && (
         <button className="card-x" onClick={() => setAsking(true)} aria-label={`Διαγραφή του ${profileName(card)}`}>
           ✕
@@ -53,6 +61,7 @@ function Card({
           <img
             className="portrait"
             data-face={card.id}
+            decoding="async"
             src={card.portrait}
             alt=""
             style={{ ...maskStyle(card.mask), ...face }}
@@ -77,7 +86,7 @@ function Card({
         <>
           <div className="profile-figures">
             <div>
-              <div className="figure-value">{card.messages}</div>
+              <div className="figure-value">{count(card.messages)}</div>
               <div className="figure-name">μηνύματα</div>
             </div>
             <div>

@@ -8,6 +8,7 @@ read: it is never given to the twin and never used in training.
 
 from collections.abc import Callable
 
+import ditto_llm
 from ditto_llm import LLM
 from ditto_schema.psychometrics import (
     SITUATIONS,
@@ -18,7 +19,8 @@ from ditto_schema.psychometrics import (
     TraitEstimate,
 )
 
-from .analyzer import Corpus
+from .analyzer import Corpus, read_batches
+from .analyzer import calls as reading_calls
 
 _SITUATION_LINES = "\n".join(f"- {key}: when {text}" for key, text in SITUATIONS.items())
 
@@ -71,31 +73,21 @@ Progress = Callable[[int, int], None]
 
 def calls(corpus: Corpus) -> int:
     """LLM calls a profile takes: one per batch, and one to merge them when there are several."""
-    batches = len(list(corpus.batches()))
-    return batches + (1 if batches > 1 else 0)
+    return reading_calls(corpus)
 
 
 def profile(corpus: Corpus, llm: LLM, progress: Progress | None = None) -> PsychometricProfile:
-    batches = list(corpus.batches())
     total = calls(corpus)
     if progress:
         progress(0, total)
-    parts = []
-    for batch in batches:
-        parts.append(
-            llm.structured(
-                SYSTEM,
-                f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}",
-                PsychometricSections,
-            )
-        )
-        if progress:
-            progress(len(parts), total)
+    parts = read_batches(corpus, llm, SYSTEM, PsychometricSections, progress, total)
     if len(parts) == 1:
         sections = parts[0]
     else:
         merged = "\n\n".join(part.model_dump_json() for part in parts)
-        sections = llm.structured(MERGE_SYSTEM, merged, PsychometricSections)
+        sections = ditto_llm.patiently(
+            lambda: llm.structured(MERGE_SYSTEM, merged, PsychometricSections)
+        )
         if progress:
             progress(total, total)
     return _checked(sections, corpus, llm.name)

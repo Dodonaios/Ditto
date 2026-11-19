@@ -9,10 +9,14 @@ import {
   type ProfilesResponse,
   type TwinInfo,
   clearCache,
+  count,
+  counted,
   getCached,
   getJson,
   maskStyle,
+  prefetch,
   profileName,
+  settled,
 } from "./api";
 import { Build } from "./Build";
 import { Compare } from "./Compare";
@@ -25,11 +29,20 @@ import { EvalView } from "./EvalView";
 import { Analytics } from "./Analytics";
 import { ChartIcon, ColumnsIcon, DocIcon, UsersIcon } from "./Icons";
 import { Persona } from "./Persona";
+import { FACE_CHANGED } from "./PhotoChoice";
 import { Profiles } from "./Profiles";
 import { StyleCard } from "./StyleCard";
 import { Twin } from "./Twin";
 
 type Step = "build" | "data" | "persona" | "twin" | "eval";
+
+// What each step asks for first: loaded as the pointer comes over the step, so it is there
+// when the step opens.
+const STEP_DATA: Partial<Record<Step, string[]>> = {
+  persona: ["/api/persona", "/api/psychometrics", "/api/style"],
+  twin: ["/api/psychometrics", "/api/style"],
+  eval: ["/api/eval"],
+};
 
 // From the raw data to the answers, in order. A twin that is ready opens at "Μίλα".
 const STEPS: { key: Step; label: string; hint: string }[] = [
@@ -111,6 +124,8 @@ function Stepper({ step, overview, onStep }: { step: Step; overview: Overview; o
             {index > 0 && <span className={`stepper-line ${done ? "done" : ""}`} />}
             <button
               className={`stepper-item ${state}`}
+              onPointerEnter={() => prefetch(STEP_DATA[item.key] ?? [])}
+              onFocus={() => prefetch(STEP_DATA[item.key] ?? [])}
               onClick={() => onStep(item.key)}
               title={item.hint}
               aria-label={item.label}
@@ -169,7 +184,7 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
           </div>
           <div className="figures">
             <div>
-              <div className="figure-value">{messages || "—"}</div>
+              <div className="figure-value">{messages ? count(messages) : "—"}</div>
               <div className="figure-name">μηνύματα</div>
             </div>
             <div>
@@ -181,7 +196,7 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
               <div className="figure-name">ευρήματα</div>
             </div>
             <div>
-              <div className="figure-value">{twin.available ? twin.memories : "—"}</div>
+              <div className="figure-value">{twin.available ? count(twin.memories) : "—"}</div>
               <div className="figure-name">αναμνήσεις</div>
             </div>
           </div>
@@ -228,8 +243,9 @@ function PersonBar({ overview, title }: { overview: Overview; title: string }) {
       </div>
       <div className="person-bar-sub">
         {twin.available ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}` : "Δεν υπάρχει ακόμα twin"}
-        {messages > 0 && ` · ${messages} μηνύματα από ${sources.length} πηγές`}
-        {overview.findings !== null && ` · ${overview.findings} ευρήματα`}
+        {messages > 0 &&
+          ` · ${counted(messages, "μήνυμα", "μηνύματα")} από ${counted(sources.length, "πηγή", "πηγές")}`}
+        {overview.findings !== null && ` · ${counted(overview.findings, "εύρημα", "ευρήματα")}`}
       </div>
     </section>
   );
@@ -240,6 +256,11 @@ function PersonBar({ overview, title }: { overview: Overview; title: string }) {
 type Motion = "forward" | "back" | "swap";
 
 const TRANSITION_GRACE_MS = 500;
+// How long a change of view waits for the new view's data before it moves anyway. The browser
+// takes a picture of the new view as the move starts: taken while the view still says
+// "loading", the content that arrives during the move is squeezed into that small picture.
+const SETTLE_MS = 900;
+const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 function transition(motion: Motion, update: () => void) {
   const doc = document as Document & {
@@ -264,7 +285,13 @@ function transition(motion: Motion, update: () => void) {
     done = true;
     flushSync(update);
   };
-  const started = doc.startViewTransition(change);
+  const started = doc.startViewTransition(async () => {
+    change();
+    // Let the new view ask for its data, wait for it, and let it draw what came.
+    await pause(0);
+    await settled(SETTLE_MS);
+    await pause(30);
+  });
   // A transition that is skipped (the page was hidden, or it took too long) rejects these:
   // expected, and nothing to report.
   for (const promise of [started.ready, started.finished, started.updateCallbackDone]) {
@@ -320,6 +347,15 @@ export function App() {
   useEffect(() => {
     load();
     loadProfiles();
+  }, [load, loadProfiles]);
+  // Another photo chosen for the twin: its picture in the header and on its card follows.
+  useEffect(() => {
+    const changed = () => {
+      load();
+      loadProfiles();
+    };
+    window.addEventListener(FACE_CHANGED, changed);
+    return () => window.removeEventListener(FACE_CHANGED, changed);
   }, [load, loadProfiles]);
   // The header, steps and card rise in once, when the page first opens; after that only the
   // view transitions move things, so nothing moves twice.

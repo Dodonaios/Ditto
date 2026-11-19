@@ -224,8 +224,11 @@ export function findEyes(image: HTMLImageElement, points: [number, number, numbe
 }
 
 // Where the person in the photo is looking: at you, mostly, with a small glance aside now and
-// then. Eyes move in quick jumps and then hold still. Blinks come every few seconds, sometimes
-// two together, often with a glance.
+// then, and, when the switch on the face is on, towards the cursor while it moves. Eyes move
+// in quick jumps and then hold still. Blinks come every few seconds, sometimes two together,
+// often with a glance.
+export type Look = { x: number; y: number; active: boolean }; // -1..1 around the face
+
 export function eyeMotion() {
   let [fromX, fromY, toX, toY] = [0, 0, 0, 0];
   let moveStart = -1;
@@ -251,9 +254,16 @@ export function eyeMotion() {
 
   return {
     /** The iris offset (in iris radii, y up) and how shut the eyes are (0..1). */
-    update(t: number) {
+    update(t: number, look: Look | null = null) {
       const now = current(t);
-      if (t > returnAt) {
+      if (look?.active && t > moveStart + 0.25) {
+        // Towards the cursor, in small jumps as eyes do, never far from straight ahead.
+        const x = Math.max(-0.45, Math.min(0.45, look.x * 0.55));
+        const y = Math.max(-0.1, Math.min(0.12, look.y * 0.18));
+        if (Math.hypot(x - toX, y - toY) > 0.07) moveTo(t, x, y, now);
+        nextMove = t + 1.5 + Math.random() * 1.5;
+        returnAt = Infinity;
+      } else if (t > returnAt) {
         moveTo(t, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.03, now);
         returnAt = Infinity;
         nextMove = t + 1.5 + Math.random() * 2.5;
@@ -286,6 +296,23 @@ export function eyeMotion() {
     busy(t: number) {
       return (moveStart >= 0 && t - moveStart < SACCADE + 0.02) || (blinkStart >= 0 && t - blinkStart < BLINK);
     },
+  };
+}
+
+/** Where the pointer is around an element, and whether it moved in the last moments. */
+export function followPointer(element: HTMLElement) {
+  let [x, y, at] = [0, 0, -Infinity];
+  const onMove = (event: PointerEvent) => {
+    const box = element.getBoundingClientRect();
+    const reach = Math.max(box.width, 240) * 1.6;
+    x = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / reach));
+    y = Math.max(-1, Math.min(1, -(event.clientY - (box.top + box.height * 0.42)) / reach));
+    at = performance.now();
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+  return {
+    look: (): Look => ({ x, y, active: performance.now() - at < 2500 }),
+    stop: () => window.removeEventListener("pointermove", onMove),
   };
 }
 

@@ -5,6 +5,7 @@ vectors are made up, so these tests need no image, no OpenCV and no MediaPipe.
 """
 
 import json
+import re
 
 import numpy as np
 import pytest
@@ -252,10 +253,19 @@ def test_run_writes_the_portrait_and_only_counts(tmp_path):
         "method": "profile",
         "portrait": True,
         "mask": True,
+        "choices": 1,  # the fake models draw every portrait the same: one photo
     }
     out = tmp_path / "face"
     written = sorted(p.name for p in out.iterdir())
-    assert written == ["face_mesh.json", "face_report.json", "portrait.jpg", "portrait_mask.png"]
+    assert written == [
+        "choices",
+        "face_mesh.json",
+        "face_report.json",
+        "portrait.jpg",
+        "portrait_mask.png",
+    ]
+    kept = sorted(p.name for p in (out / "choices" / "0").iterdir())
+    assert kept == ["face_mesh.json", "key.txt", "portrait.jpg", "portrait_mask.png"]
     assert len(json.loads((out / "face_mesh.json").read_text())["landmarks"]) == 478
     assert json.loads((out / "face_report.json").read_text()) == report
     assert models.closed
@@ -291,3 +301,50 @@ def test_check_reports_missing_folders(tmp_path, monkeypatch, capsys):
 
     assert face_main(["check"]) == 1
     assert "raw: MISSING" in capsys.readouterr().out
+
+
+class DistinctModels(FakeModels):
+    """Each portrait a different picture, except those of the same photo."""
+
+    def portrait(self, image, box, points, other_boxes):
+        self.portraits.append((box, list(other_boxes)))
+        shade = (int(image[0, 0, 0]) * 40 + 20) % 250
+        return np.full((512, 512, 3), shade, dtype=np.uint8)
+
+    def write_jpeg(self, path, image):
+        path.write_bytes(bytes([int(image[0, 0, 0])]) * 8)
+
+
+def test_several_portraits_are_kept_to_choose_from_and_a_choice_stays(tmp_path):
+    names = ["media/profile/p.jpg", "media/posts/a.jpg", "media/posts/b.jpg", "media/posts/c.jpg"]
+    export(tmp_path, names)
+    plan = {name.split("/")[-1]: [near(PERSON)] for name in names}
+    out = tmp_path / "face"
+
+    report = pipeline.run(tmp_path, DistinctModels(plan))
+
+    kept = pipeline.choices(out)
+    assert report["choices"] == len(kept) == 4
+    assert (out / "portrait.jpg").read_bytes() == (kept[0] / "portrait.jpg").read_bytes()
+    # No file names: each choice knows its photo only as a hash.
+    keys = [(choice / "key.txt").read_text().strip() for choice in kept]
+    assert all(re.fullmatch(r"[0-9a-f]{16}", key) for key in keys) and len(set(keys)) == 4
+
+    assert pipeline.choose_portrait(out, 2)
+    assert (out / "portrait.jpg").read_bytes() == (kept[2] / "portrait.jpg").read_bytes()
+    assert not pipeline.choose_portrait(out, 9)
+
+    # Built again: the photo chosen is still the portrait, wherever it now ranks.
+    pipeline.run(tmp_path, DistinctModels(plan))
+    key_of = {(choice / "key.txt").read_text().strip(): choice for choice in pipeline.choices(out)}
+    chosen = [key_of[keys[2]]]
+    assert (out / "portrait.jpg").read_bytes() == (chosen[0] / "portrait.jpg").read_bytes()
+
+
+def test_the_same_photo_twice_is_one_choice(tmp_path):
+    export(tmp_path, ["media/posts/a.jpg", "media/posts/copy_of_a.jpg"])
+    models = FakeModels({"a.jpg": [near(PERSON)], "copy_of_a.jpg": [near(PERSON)]})
+
+    report = pipeline.run(tmp_path, models)
+
+    assert report["choices"] == 1 and len(pipeline.choices(tmp_path / "face")) == 1

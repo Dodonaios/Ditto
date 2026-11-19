@@ -31,6 +31,8 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<CompareResponse | null>(null);
+  // What was asked, and by whom: shown at the top of each side, as in a chat.
+  const [asked, setAsked] = useState<{ message: string; writer: string | null } | null>(null);
 
   const againstBaseline = right === "baseline";
 
@@ -69,6 +71,10 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
     if (!message.trim() || busy) return;
     setBusy(true);
     setResult(null);
+    setAsked({
+      message: message.trim(),
+      writer: againstBaseline && interlocutor ? (people.find((p) => p.id === interlocutor)?.name ?? null) : null,
+    });
     try {
       setResult(
         await postJson<CompareResponse>("/api/compare", {
@@ -197,19 +203,43 @@ export function Compare({ cards }: { cards: ProfileCard[] }) {
           <div className="compare-grid">
             {result.answers.map((side, index) => {
               const base = side.who === "baseline";
+              const card = base ? undefined : cards.find((item) => item.id === side.who);
+              const name = base ? "Baseline" : nameOf(side.who);
               return (
-                <div key={`${index}-${side.who}`} className={`card compare-side ${base ? "base" : "twin"}`}>
-                  <div className="why-label">
-                    {base
-                      ? `Baseline · το ίδιο LLM, ξέρει μόνο το όνομα «${side.name}»`
-                      : `${nameOf(side.who)} · twin (Persona Model, μνήμη, ύφος)`}
+                <article
+                  key={`${index}-${side.who}`}
+                  className={`card compare-side ${base ? "is-base" : "is-twin"}`}
+                  aria-label={name}
+                >
+                  <header className="compare-head">
+                    {card?.portrait ? (
+                      <img className="compare-avatar" src={card.portrait} alt="" />
+                    ) : (
+                      <span className="compare-avatar" aria-hidden="true">
+                        {base ? "LLM" : name.slice(0, 1)}
+                      </span>
+                    )}
+                    <div>
+                      <div className="compare-name">{name}</div>
+                      <div className="compare-kind">
+                        {base ? `το ίδιο LLM, ξέρει μόνο το όνομα «${side.name}»` : "twin · Persona Model, μνήμη, ύφος"}
+                      </div>
+                    </div>
+                  </header>
+                  <div className="compare-chat">
+                    {asked && (
+                      <p className="compare-asked">
+                        <span>{asked.writer ?? "Κάποιος άγνωστος"}</span>
+                        {asked.message}
+                      </p>
+                    )}
+                    {side.messages.map((text, line) => (
+                      <p key={line} className="compare-line">
+                        {text}
+                      </p>
+                    ))}
                   </div>
-                  {side.messages.map((text, line) => (
-                    <p key={line} className="compare-line">
-                      {text}
-                    </p>
-                  ))}
-                </div>
+                </article>
               );
             })}
           </div>

@@ -6,10 +6,14 @@ References it invents are dropped, and an item left with no evidence is dropped
 with them: what the data does not show stays unknown.
 """
 
+import os
+import threading
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import ditto_llm
 from ditto_llm import LLM
 from ditto_schema import Conversation, Message, Split, load_split
 from ditto_schema.io import read_conversations, read_messages
@@ -24,6 +28,10 @@ from ditto_schema.psychometrics import PsychometricProfile, save_profile
 
 # Roughly 150k tokens of Greek text per request: far inside a 1M context window.
 BATCH_CHARS = 400_000
+# Batches read at once. Each is a long call that mostly waits on the provider: a few together
+# make a large analysis that many times faster, at the same cost. The Persona Model and the
+# psychometric profile also run side by side. ANALYZE_WORKERS=1 reads one batch at a time.
+WORKERS = max(1, int(os.environ.get("ANALYZE_WORKERS", "2")))
 
 SYSTEM = """\
 You build a Persona Model of one person, the subject, from their own digital \
@@ -145,28 +153,52 @@ class Corpus:
 Progress = Callable[[int, int], None]
 
 
-def analyze(corpus: Corpus, llm: LLM, progress: Progress | None = None) -> PersonaModel:
+def calls(corpus: Corpus) -> int:
+    """LLM calls one reading takes: one per batch, and one to merge them when there are several."""
+    batches = len(list(corpus.batches()))
+    return batches + (1 if batches > 1 else 0)
+
+
+def read_batches[T](
+    corpus: Corpus,
+    llm: LLM,
+    system: str,
+    schema: type[T],
+    progress: Progress | None,
+    total: int,
+) -> list[T]:
+    """Every batch read by the model, several at once, in their order. A call the provider is
+    too busy for is tried again: a rate limit no longer loses an analysis already paid for."""
     batches = list(corpus.batches())
-    # One call per batch, and one more to merge them when there are several.
-    total = len(batches) + (1 if len(batches) > 1 else 0)
+    done = 0
+    counting = threading.Lock()
+
+    def read(batch: str) -> T:
+        nonlocal done
+        prompt = f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}"
+        part = ditto_llm.patiently(lambda: llm.structured(system, prompt, schema))
+        with counting:
+            done += 1
+            if progress:
+                progress(done, total)
+        return part
+
+    with ThreadPoolExecutor(max_workers=max(1, min(WORKERS, len(batches)))) as pool:
+        return list(pool.map(read, batches))
+
+
+def analyze(corpus: Corpus, llm: LLM, progress: Progress | None = None) -> PersonaModel:
+    total = calls(corpus)
     if progress:
         progress(0, total)
-    parts = []
-    for batch in batches:
-        parts.append(
-            llm.structured(
-                SYSTEM,
-                f"The subject's id is {corpus.subject}.\n\nThe footprint:\n\n{batch}",
-                PersonaSections,
-            )
-        )
-        if progress:
-            progress(len(parts), total)
+    parts = read_batches(corpus, llm, SYSTEM, PersonaSections, progress, total)
     if len(parts) == 1:
         sections = parts[0]
     else:
         merged = "\n\n".join(part.model_dump_json() for part in parts)
-        sections = llm.structured(MERGE_SYSTEM, merged, PersonaSections)
+        sections = ditto_llm.patiently(
+            lambda: llm.structured(MERGE_SYSTEM, merged, PersonaSections)
+        )
         if progress:
             progress(total, total)
 
@@ -264,29 +296,39 @@ def estimate(root: Path) -> dict:
 
 def run(root: Path, llm: LLM, progress: Progress | None = None) -> PersonaModel:
     """Analyze root/normalized (train part only) and write root/analysis: the Persona
-    Model, then the psychometric profile."""
+    Model and the psychometric profile, side by side. Each is saved as soon as it is ready,
+    so one that fails does not lose the other."""
     from . import psychometrics
 
     corpus = _corpus(root)
-    later = psychometrics.calls(corpus)
+    total = calls(corpus) + psychometrics.calls(corpus)
+    done = {"persona": 0, "profile": 0}
+    counting = threading.Lock()
 
-    def persona_progress(done: int, total: int) -> None:
-        if progress:
-            progress(done, total + later)
+    def part(name: str) -> Progress:
+        def report(count: int, _total: int) -> None:
+            with counting:
+                done[name] = count
+                if progress:
+                    progress(sum(done.values()), total)
 
-    persona = analyze(corpus, llm, persona_progress)
-    save_persona(root / "analysis", persona)
-    (root / "analysis" / REPORT_FILE).write_text(
-        render_report(persona), encoding="utf-8", newline="\n"
-    )
-    first = len(list(corpus.batches()))
-    first += 1 if first > 1 else 0
+        return report
 
-    def profile_progress(done: int, total: int) -> None:
-        if progress:
-            progress(first + done, first + total)
-
-    save_profile(root / "analysis", psychometrics.profile(corpus, llm, profile_progress))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        reading = pool.submit(analyze, corpus, llm, part("persona"))
+        profiling = pool.submit(psychometrics.profile, corpus, llm, part("profile"))
+        failed: Exception | None = None
+        try:
+            persona = reading.result()
+            save_persona(root / "analysis", persona)
+            (root / "analysis" / REPORT_FILE).write_text(
+                render_report(persona), encoding="utf-8", newline="\n"
+            )
+        except Exception as error:  # noqa: BLE001  (raised below, after the profile is kept)
+            failed = error
+        save_profile(root / "analysis", profiling.result())
+    if failed is not None:
+        raise failed
     return persona
 
 
