@@ -1,6 +1,7 @@
 """Day 17: the twin's memory and its basic engine, with a fake LLM and a fake embedder."""
 
 import json
+import os
 import re
 import shutil
 import time
@@ -919,3 +920,32 @@ def test_only_the_latest_past_replies_are_kept(root, monkeypatch):
     latest = sorted(m.lines[-1].timestamp for m in every)[-10:]
     assert sorted(m.lines[-1].timestamp for m in kept) == latest
     assert [m.id for m in kept] == [f"e{n}" for n in range(1, 11)]
+
+
+def test_the_style_fingerprint_is_the_same_from_messages_already_read(root):
+    from ditto_twin import style
+
+    read_again = style._measure(root)
+    given = style._measure(root, list(read_messages(root / "normalized")))
+    assert read_again is not None and given == read_again
+
+
+def test_the_evidence_shown_is_read_once_and_kept(root, monkeypatch):
+    from ditto_twin import app as twin_app
+
+    client = TestClient(twin_app.app)
+    first = client.get("/persona").json()
+    assert first["available"]
+
+    reads = []
+    real = twin_app.read_messages
+    monkeypatch.setattr(twin_app, "read_messages", lambda folder: reads.append(1) or real(folder))
+    assert client.get("/persona").json() == first
+    assert reads == []  # the same evidence again: nothing read
+
+    # New messages: read again.
+    messages = root / "normalized" / "messages.jsonl"
+    stat = messages.stat()
+    os.utime(messages, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+    assert client.get("/persona").json() == first
+    assert reads == [1]

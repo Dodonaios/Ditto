@@ -10,7 +10,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from ditto_schema import load_split
+from ditto_schema import Message, load_split
 from ditto_schema.io import read_conversations, read_messages, read_participants
 from ditto_schema.protocol import message_text
 
@@ -27,17 +27,19 @@ def _stamp(root: Path) -> tuple:
     return tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
 
 
-def fingerprint(root: Path) -> dict | None:
-    """The fingerprint of the twin in root, or None before its data is built. Cached by mtime."""
+def fingerprint(root: Path, messages: list[Message] | None = None) -> dict | None:
+    """The fingerprint of the twin in root, or None before its data is built. Cached by mtime.
+    Messages the caller has already read are measured instead of reading them again: tens of
+    thousands take seconds."""
     key, stamp = str(root), _stamp(root)
     cached = _cache.get(key)
     if cached is None or cached[0] != stamp:
-        cached = (stamp, _measure(root))
+        cached = (stamp, _measure(root, messages))
         _cache[key] = cached
     return cached[1]
 
 
-def _measure(root: Path) -> dict | None:
+def _measure(root: Path, messages: list[Message] | None = None) -> dict | None:
     normalized = root / "normalized"
     participants = read_participants(normalized)
     split = load_split(root / "split")
@@ -61,7 +63,8 @@ def _measure(root: Path) -> dict | None:
     bursts: dict[str, list[int]] = defaultdict(list)
     names: dict[str, str] = {}
     previous: dict[str, bool] = {}  # per conversation: was the last message the subject's?
-    for message in sorted(read_messages(normalized), key=lambda m: (m.conversation_id, m.sequence)):
+    every = messages if messages is not None else read_messages(normalized)
+    for message in sorted(every, key=lambda m: (m.conversation_id, m.sequence)):
         if not split.in_train(message.conversation_id, message.sequence):
             continue
         found = audience(message.conversation_id)
