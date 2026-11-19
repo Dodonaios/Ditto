@@ -49,7 +49,7 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 | 0 Build (Δημιουργία) | Builds the twin from raw data: uploading the exports, who you are and who has consented, and the pipeline steps with their progress. Before the analysis it shows what it will cost | For the analysis |
 | 1 Data (Δεδομένα) | What came in from each source, what was refused because someone had not consented, and what was set aside for the evaluation | No |
 | 2 What it learned (Τι έμαθε) | The Persona Model: knowledge, style per audience, preferences, decision patterns, and the psychometric profile. Every line opens to show the messages that support it. Above them, the style fingerprint in numbers | To build it |
-| 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its 3D face and the "why it answered this way" panel. Under each answer, "I wouldn't say it like that". A twin that is ready opens here | For the chat |
+| 3 Talk (Μίλα) | Chat with the twin, a "decision" mode and a "write" mode. Next to it, its face (3D or "living photo") and the "why it answered this way" panel. Under each answer, "I wouldn't say it like that". A twin that is ready opens here | For the chat |
 | 4 Fidelity (Πιστότητα) | How close the twin's answers are to what the person really wrote, against a baseline. And the game "Which one is real?" (Ποιο είναι το αληθινό;): the real reply and the twin's in random order, and you guess | To run the test; not for the game |
 
 ## Key features
@@ -67,7 +67,7 @@ A twin opens on the path from raw data to answers. In step 0 the twin is built f
 - **A memory that understands greeklish.** Search matches "τηλέφωνα" with "thlefwna".
 - **Two engines, and both together.** A large LLM over the Persona Model and the memory, and the Greek Llama-Krikri-8B with a LoRA trained on the person's dialogs. Together, the LoRA writes three answers in the person's voice and the LLM picks the one they would send.
 - **Built from the page.** No command line: upload the exports (WhatsApp zip, `.mbox`, Instagram zip, documents), choose who you are and who has consented from the names found, and press "Build". Before the analysis you see the estimated cost. Without `DATA_DIR` it rebuilds the synthetic persona.
-- **A face from the socials.** The system finds the person in the photos of their exports, starting from their profile photos, and picks the best portrait. On the page it becomes a 3D face that blinks and speaks while the messages arrive. It is always labelled "AI twin".
+- **A face from the socials.** The system finds the person in the photos of their exports, starting from their profile photos, and picks the best portrait. On the page you see it in two ways: as a 3D face, or as a "living photo" with a little depth. In both, the eyes look around, follow the cursor and blink. It is always labelled "AI twin".
 - **Measurable fidelity.** A replay test on replies the system has never seen, with a baseline and a blind judge.
 
 ## Architecture
