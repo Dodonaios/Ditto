@@ -3,7 +3,7 @@
 import openai
 from pydantic import BaseModel, ValidationError
 
-from . import LLMError, ledger
+from . import LLMError, Retryable, ledger
 
 MAX_OUTPUT_TOKENS = 64000
 # A long footprint with a long answer can take minutes.
@@ -44,11 +44,14 @@ class OpenAILLM:
         except openai.AuthenticationError as error:
             raise LLMError("The LLM API key was rejected.") from error
         except openai.RateLimitError as error:
-            raise LLMError("The LLM API rate limit was hit. Try again later.") from error
+            raise Retryable("The LLM API rate limit was hit. Try again later.") from error
         except openai.APIStatusError as error:
-            raise LLMError(f"The LLM API answered with status {error.status_code}.") from error
+            busy = error.status_code >= 500
+            raise (Retryable if busy else LLMError)(
+                f"The LLM API answered with status {error.status_code}."
+            ) from error
         except openai.APIConnectionError as error:
-            raise LLMError("The LLM API could not be reached.") from error
+            raise Retryable("The LLM API could not be reached.") from error
         except openai.LengthFinishReasonError as error:
             raise LLMError("The answer was cut off at the token limit.") from error
         except openai.ContentFilterFinishReasonError as error:

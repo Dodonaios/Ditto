@@ -453,3 +453,136 @@ def test_reports_from_the_page_are_kept_per_twin(tmp_path, monkeypatch):
     monkeypatch.setenv("DITTO_REPORTS", str(tmp_path / "reports"))
     assert twin_app.reports_dir("twin-abc123") == tmp_path / "reports" / "twin-abc123"
     assert twin_app.reports_dir("demo") != twin_app.reports_dir("twin-abc123")
+
+
+def test_a_reply_that_is_only_a_photo_is_not_a_case(root):
+    from ditto_schema import Message
+
+    path = root / "normalized" / "messages.jsonl"
+    messages = [Message.model_validate_json(line) for line in path.read_text("utf-8").splitlines()]
+    before = replay.build_cases(root)
+    first = next(case for case in before if len(case.reference) == 1)
+    second = next(case for case in before if case is not first)
+    # The first case's reply becomes a photo; the second's gains a photo and a voice message.
+    changed = []
+    for message in messages:
+        if message.id == first.id:
+            message = message.model_copy(update={"type": "image", "content": ""})
+        changed.append(message)
+    second_ids = [m for m in changed if m.id == second.id]
+    index = changed.index(second_ids[0])
+    voice = second_ids[0].model_copy(update={"type": "voice", "content": "ερχομαι σε λιγο"})
+    changed[index] = voice
+    path.write_text("".join(m.model_dump_json() + "\n" for m in changed), encoding="utf-8")
+
+    after = replay.build_cases(root)
+    ids = [case.id for case in after]
+    assert first.id not in ids  # nothing in words: left out
+    found = next(case for case in after if case.id == second.id)
+    assert "ερχομαι σε λιγο" in found.reference  # a voice message counts by its transcript
+    assert not any(text.startswith("[") for case in after for text in case.reference)
+
+
+def test_an_old_report_is_cleaned_when_shown():
+    from ditto_eval.report import clean
+
+    report = {
+        "subject": "Άρης",
+        "cases": 3,
+        "engines": {
+            "twin": {"measures": {}, "failed": 0},
+            "baseline": {"measures": {}, "failed": 0},
+        },
+        "judge": {
+            "by": "fake",
+            "pairs": {"twin vs baseline": {"twin": 2, "baseline": 1, "tie": 0, "failed": 0}},
+            "engines": {"twin": {"meaning": 3.0, "style": 4.0, "wins": 2}, "baseline": {"wins": 1}},
+        },
+        "rows": [
+            {
+                "reference": ["[image]"],
+                "answers": {"twin": ["ok"], "baseline": ["Ωραία φωτογραφία!"]},
+                "measures": {"twin": {"script": 0.0}, "baseline": {"script": 0.0}},
+                "verdicts": {"twin vs baseline": "baseline"},
+            },
+            {
+                "reference": ["[sticker]", "nai"],
+                "answers": {"twin": ["nai"], "baseline": ["Ναι"]},
+                "measures": {"twin": {"script": 0.0}, "baseline": {"script": 0.0}},
+                "verdicts": {"twin vs baseline": "twin"},
+            },
+            {
+                "reference": ["ela"],
+                "answers": {"twin": ["ela"], "baseline": ["Έλα"]},
+                "measures": {"twin": metrics.compare(["ela"], ["ela"]), "baseline": {}},
+                "verdicts": {"twin vs baseline": "twin"},
+            },
+        ],
+    }
+    report["rows"][2]["measures"]["baseline"] = metrics.compare(["Έλα"], ["ela"])
+
+    shown = clean(report)
+
+    assert shown["cases"] == 2 and shown["dropped"] == 1
+    assert [row["reference"] for row in shown["rows"]] == [["nai"], ["ela"]]
+    assert shown["rows"][0]["measures"]["twin"] == metrics.compare(["nai"], ["nai"])
+    assert shown["engines"]["twin"]["measures"]["script"] == 1.0
+    tally = shown["judge"]["pairs"]["twin vs baseline"]
+    assert tally == {"twin": 2, "baseline": 0, "tie": 0, "failed": 0}
+    assert shown["judge"]["engines"]["twin"]["wins"] == 2
+    assert shown["judge"]["engines"]["baseline"]["wins"] == 0
+    assert shown["judge"]["marks_include_dropped"] is True
+    assert report["cases"] == 3  # the report itself is not changed
+    # A report with nothing to clean comes back as it is.
+    assert clean(shown) == shown
+
+
+def test_a_sample_is_spread_over_the_people_and_always_the_same(root):
+    every = replay.build_cases(root)
+    limit = max(2, len(every) // 2)
+
+    chosen = replay.sample(every, limit)
+
+    assert len(chosen) == limit
+    assert chosen == replay.sample(every, limit)  # the same every time
+    positions = [every.index(case) for case in chosen]
+    assert positions == sorted(positions)  # in their order
+    people = {tuple(sorted(case.others)) for case in every}
+    share = {p: sum(tuple(sorted(c.others)) == p for c in every) / len(every) for p in people}
+    for person, part in share.items():
+        got = sum(tuple(sorted(c.others)) == person for c in chosen)
+        assert abs(got - part * limit) < 1.01  # in proportion, give or take one
+    assert replay.sample(every, None) == every and replay.sample(every, len(every) + 5) == every
+
+
+def test_parallel_cases_keep_their_order_and_a_busy_provider_is_tried_again(root, monkeypatch):
+    import ditto_llm
+
+    monkeypatch.setattr(replay, "RETRY_PAUSES", (0, 0))
+    calls: dict[str, int] = {}
+
+    def slow(case):
+        number = sum(map(ord, case.id))
+        time.sleep(0.01 * (number % 5))
+        calls[case.id] = calls.get(case.id, 0) + 1
+        if calls[case.id] == 1 and number % 3 == 0:
+            raise ditto_llm.Retryable("busy")  # the first try only
+        return [case.id]
+
+    report = replay.run(root, {"echo": slow}, limit=12)
+
+    ids = [row["id"] for row in report["rows"]]
+    assert ids == [case.id for case in replay.sample(replay.build_cases(root), 12)]
+    assert all(row["answers"]["echo"] == [row["id"]] for row in report["rows"])
+    assert report["engines"]["echo"]["failed"] == 0
+    assert any(count == 2 for count in calls.values())  # some were tried again
+
+
+def test_the_judge_gives_the_same_verdicts_in_parallel(root):
+    rows = [
+        {"id": str(n), "context": [], "reference": ["nai"], "answers": {"a": ["nai"], "b": ["Ναι"]}}
+        for n in range(6)
+    ]
+    one = judge.run([dict(row) for row in rows], ["a", "b"], FakeLLM(), workers=1)
+    many = judge.run([dict(row) for row in rows], ["a", "b"], FakeLLM(), workers=4)
+    assert one == many

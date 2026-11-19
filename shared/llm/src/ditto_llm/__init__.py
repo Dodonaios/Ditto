@@ -33,6 +33,10 @@ class LLMError(RuntimeError):
     """The model did not give a usable answer. The message never quotes the prompt."""
 
 
+class Retryable(LLMError):
+    """Worth trying again in a moment: a rate limit, a busy server, a dropped connection."""
+
+
 class LLM(Protocol):
     name: str  # "provider:model", written into what the model produces
 

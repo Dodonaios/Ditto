@@ -3,7 +3,7 @@
 import anthropic
 from pydantic import BaseModel, ValidationError
 
-from . import LLMError, ledger
+from . import LLMError, Retryable, ledger
 
 # If the model declines a request, the API retries it on a fallback model in the same call.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -63,11 +63,14 @@ class AnthropicLLM:
         except anthropic.AuthenticationError as error:
             raise LLMError("The LLM API key was rejected.") from error
         except anthropic.RateLimitError as error:
-            raise LLMError("The LLM API rate limit was hit. Try again later.") from error
+            raise Retryable("The LLM API rate limit was hit. Try again later.") from error
         except anthropic.APIStatusError as error:
-            raise LLMError(f"The LLM API answered with status {error.status_code}.") from error
+            busy = error.status_code >= 500
+            raise (Retryable if busy else LLMError)(
+                f"The LLM API answered with status {error.status_code}."
+            ) from error
         except anthropic.APIConnectionError as error:
-            raise LLMError("The LLM API could not be reached.") from error
+            raise Retryable("The LLM API could not be reached.") from error
 
         if message.stop_reason == "refusal":
             raise LLMError("The model declined the request.")

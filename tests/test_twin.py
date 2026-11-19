@@ -781,7 +781,7 @@ def test_analytics_shows_each_built_twin_in_numbers(root):
     assert body["highlights"]["tersest"]["twin"] == twin["id"]
 
 
-def test_the_test_summary_says_how_each_engine_and_the_person_write(tmp_path):
+def test_the_test_summary_says_how_each_engine_and_the_person_write():
     from ditto_twin import analytics
 
     report = {
@@ -799,10 +799,7 @@ def test_the_test_summary_says_how_each_engine_and_the_person_write(tmp_path):
             {"reference": ["oxi"], "answers": {"twin": ["oxi", "avrio"], "baseline": []}},
         ],
     }
-    path = tmp_path / "replay_report.json"
-    path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
-
-    found = analytics.test_summary(path)
+    found = analytics.test_summary(report)
 
     assert found["real"] == {
         "words": 1.0,
