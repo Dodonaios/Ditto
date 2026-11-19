@@ -289,15 +289,36 @@ def _strongest_traits(root: Path, count: int = 2) -> list[dict]:
     return [{"trait": t.trait, "level": t.level} for t in marked[:count]]
 
 
-def _fidelity(report: Path | None) -> dict | None:
+# The reports read so far, cleaned (ditto_eval.report), while their file stays the same.
+_reports: dict[str, tuple[int, dict]] = {}
+_reports_lock = threading.Lock()
+
+
+def _report_data(report: Path | None) -> dict | None:
+    """A replay report as the page shows it: replies that were only a photo or a sticker
+    left out of older reports. None if there is none, or it cannot be read."""
+    if report is None:
+        return None
+    from ditto_eval.report import clean  # the eval package needs the twin's, not the other way
+
+    try:
+        stamp = report.stat().st_mtime_ns
+        with _reports_lock:
+            cached = _reports.get(str(report))
+            if cached is None or cached[0] != stamp:
+                cached = (stamp, clean(json.loads(report.read_text(encoding="utf-8"))))
+                _reports[str(report)] = cached
+            return cached[1]
+    except (OSError, ValueError):
+        return None
+
+
+def _fidelity(report: dict | None) -> dict | None:
     """The last replay test in one line: how often the blind judge preferred the twin to the
     baseline. None before any test."""
     if report is None:
         return None
-    try:
-        judged = json.loads(report.read_text(encoding="utf-8")).get("judge") or {}
-    except (OSError, ValueError):
-        return None
+    judged = report.get("judge") or {}
     pairs = judged.get("pairs") or {}
     for name in ("both", "twin", "lora"):
         tally = pairs.get(f"{name} vs baseline")
@@ -323,13 +344,9 @@ def _card(profile: str, root: Path, kind: str) -> dict:
     has_face = (face_dir / "portrait.jpg").is_file() and (face_dir / "face_mesh.json").is_file()
     raw = root / "raw"
     bursts = None
-    evaluated = _eval_report(root, kind, profile)
+    evaluated = _report_data(_eval_report(root, kind, profile))
     if evaluated is not None:
-        try:
-            engines = json.loads(evaluated.read_text(encoding="utf-8")).get("engines", {})
-            bursts = engines.get("twin", {}).get("measures", {}).get("bursts")
-        except (OSError, ValueError):
-            bursts = None
+        bursts = evaluated.get("engines", {}).get("twin", {}).get("measures", {}).get("bursts")
     fingerprint = style.fingerprint(root)
     query = f"?profile={profile}"
     built = (root / "normalized" / CONVERSATIONS_FILE).is_file()
@@ -400,7 +417,7 @@ def analytics_view() -> dict:
                 "persona": analytics.persona_counts(root),
                 "style": fingerprint["overall"] if fingerprint else None,
                 "fidelity": card["fidelity"],
-                "test": analytics.test_summary(_eval_report(root, kind, profile)),
+                "test": analytics.test_summary(_report_data(_eval_report(root, kind, profile))),
             }
         )
     return {"twins": twins, "highlights": analytics.highlights(twins)}
@@ -726,10 +743,10 @@ def evaluation() -> dict:
 
     The report of the synthetic persona ships with the repo, so a clean clone can show it.
     """
-    report = _eval_report(data_root(), data_source(), _profile())
+    report = _report_data(_eval_report(data_root(), data_source(), _profile()))
     if report is None:
         return {"available": False}
-    return {"available": True, **json.loads(report.read_text(encoding="utf-8"))}
+    return {"available": True, **report}
 
 
 def _profile() -> str | None:

@@ -80,9 +80,9 @@ docker compose --env-file .env.example up --build
 | The structure of your exports, without their content | `python scripts/inspect_export_structure.py <DATA_DIR>/<SUBJECT_ID>/raw` |
 | Check that no data or keys are tracked by git | `python scripts/check_forbidden_files.py` |
 
-The replay test takes `--limit 20` to use fewer cases and `--no-judge` to skip the judge.
+The replay test takes `--limit 150` for a sample spread over the people the person writes to, and `--no-judge` to skip the judge. It makes 8 LLM calls at once (`EVAL_WORKERS` in `.env` for another number) and tries again the ones the provider is too busy for. It tests only replies that have words: a bare photo, a sticker or a voice message without a transcript has nothing to compare.
 
-It also runs from the page, in the Fidelity step. First the page shows how many replies will be tested, how many LLM calls it will make, and roughly what it will cost. You can choose whether the judge runs, and run a quick test of 5 replies. It runs in the background, one test at a time, with a progress bar. The result is written to the twin's `reports` volume, in a separate folder for each twin, and the data stays read-only.
+It also runs from the page, in the Fidelity step. First the page shows how many replies will be tested, how many LLM calls it will make, and roughly what it will cost. You can choose whether the judge runs, and the size: Quick (5 replies), Normal (150, the default) or All. It also shows roughly how many minutes it will take. It runs in the background, one test at a time, with a progress bar. The result is written to the twin's `reports` volume, in a separate folder for each twin, and the data stays read-only.
 
 ### Training the LoRA
 

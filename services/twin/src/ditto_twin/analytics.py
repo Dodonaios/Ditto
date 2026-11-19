@@ -6,7 +6,6 @@ Nothing is estimated for the page, and nothing is made up: a twin without a prof
 test shows that it has none.
 """
 
-import json
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
@@ -87,14 +86,10 @@ def _message_stats(answers: list[list[str]]) -> dict | None:
     }
 
 
-def test_summary(report: Path | None) -> dict | None:
-    """The last replay test of a twin, per engine and for the real replies: how each one
-    writes, and what the blind judge said. None before any test."""
-    if report is None:
-        return None
-    try:
-        data = json.loads(report.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+def test_summary(data: dict | None) -> dict | None:
+    """The last replay test of a twin (as the page shows it), per engine and for the real
+    replies: how each one writes, and what the blind judge said. None before any test."""
+    if data is None:
         return None
     rows = data.get("rows") or []
     judge = data.get("judge") or {}

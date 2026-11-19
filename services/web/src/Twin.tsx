@@ -354,23 +354,45 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
       .map((line) => line.trim())
       .filter(Boolean);
     if (lines.length === 0) return;
-    try {
-      const response = await postJson<{ available: boolean; reason?: string }>("/api/corrections", {
-        interlocutor: interlocutor || null,
-        mode,
-        message: asked(answer),
-        answer: bubbles.filter((bubble) => bubble.answer === answer).map((bubble) => bubble.text),
-        corrected: lines.join("\n"),
-      });
-      if (!response.available) {
-        setFixProblem(response.reason === "cannot_save" ? "Δεν αποθηκεύτηκε." : "Γράψε πρώτα πώς θα το έλεγε.");
+    const correction = {
+      interlocutor: interlocutor || null,
+      mode,
+      message: asked(answer),
+      answer: bubbles.filter((bubble) => bubble.answer === answer).map((bubble) => bubble.text),
+      corrected: lines.join("\n"),
+    };
+    setFixProblem(null);
+    // The twin API may be starting again (after an update, or while a large twin loads): a
+    // save it does not answer is tried twice more, a few seconds apart, before giving up.
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await postJson<{ available: boolean; reason?: string }>("/api/corrections", correction);
+        if (!response.available) {
+          setFixProblem(
+            response.reason === "cannot_save"
+              ? "Δεν αποθηκεύτηκε: το twin API δεν μπορεί να γράψει στον φάκελο της μνήμης του."
+              : "Γράψε πρώτα πώς θα το έλεγε.",
+          );
+          return;
+        }
+        setFixed((all) => ({ ...all, [`${mode}:${answer}`]: lines }));
+        setFixing(null);
+        setFixCount((count) => count + 1);
+        return;
+      } catch (error) {
+        const status = Number((error as Error).message);
+        const unreachable = !status || status >= 500;
+        if (unreachable && attempt < 2) {
+          await sleep(2500);
+          continue;
+        }
+        setFixProblem(
+          unreachable
+            ? "Δεν αποθηκεύτηκε: το twin API δεν απαντά αυτή τη στιγμή (μπορεί να ξεκινά). Το κείμενο μένει εδώ: πάτα ξανά σε λίγο."
+            : `Δεν αποθηκεύτηκε: το twin API απάντησε με σφάλμα ${status}.`,
+        );
         return;
       }
-      setFixed((all) => ({ ...all, [`${mode}:${answer}`]: lines }));
-      setFixing(null);
-      setFixCount((count) => count + 1);
-    } catch {
-      setFixProblem("Δεν αποθηκεύτηκε: δεν απαντά το twin API.");
     }
   }
 

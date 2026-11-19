@@ -10,9 +10,13 @@ This is the only step that reads the held-out part.
 """
 
 import json
+import os
 import random
+import threading
+import time
 from collections import defaultdict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
@@ -21,7 +25,7 @@ import ditto_llm
 from ditto_llm import LLM
 from ditto_schema import DIALOG_KINDS, Message, Participants, load_split
 from ditto_schema.io import read_conversations, read_messages, read_participants
-from ditto_schema.protocol import join_turn, message_text, split_turn
+from ditto_schema.protocol import join_turn, message_text, split_turn, words_of
 from ditto_twin import engine, lora_engine, pick
 from ditto_twin.engine import BASELINE_SYSTEM, PlainAnswer
 
@@ -31,6 +35,12 @@ from .judge import ORDERS as JUDGE_ORDERS
 REPORT_FILE = "replay_report.json"
 CONTEXT_TURNS = 12
 SHOWN_CONTEXT_TURNS = 3
+# LLM calls at once. Each waits mostly on the provider, so a few in parallel make the test
+# that many times faster, at the same cost. EVAL_WORKERS=1 runs them one by one.
+WORKERS = max(1, int(os.environ.get("EVAL_WORKERS", "8")))
+# A call the provider was too busy for is tried again, after a growing pause.
+RETRY_PAUSES = (4, 10, 25, 60)
+SECONDS_PER_CALL = 3.5  # measured: about this long for one answer or one verdict
 
 
 @dataclass
@@ -91,8 +101,11 @@ def build_cases(root: Path) -> list[Case]:
             held_out = not split.in_train(first.conversation_id, first.sequence)
             if not (turn.is_subject and held_out and index > 0):
                 continue
-            if not any(char.isalnum() for char in turn.text):
-                continue  # a reply that is only a photo or a sticker has nothing to compare
+            # What the reply says in words: a photo or a sticker in it has nothing to compare,
+            # and a reply that is only that is left out.
+            said = [words for words in (words_of(text) for text in turn.messages) if words]
+            if not any(char.isalnum() for text in said for char in text):
+                continue
             cases.append(
                 Case(
                     id=first.id,
@@ -102,10 +115,41 @@ def build_cases(root: Path) -> list[Case]:
                     context=[
                         earlier for earlier, _ in turns[max(0, index - CONTEXT_TURNS) : index]
                     ],
-                    reference=list(turn.messages),
+                    reference=said,
                 )
             )
     return cases
+
+
+def sample(cases: list[Case], limit: int | None, seed: int = 0) -> list[Case]:
+    """At most `limit` cases, spread over the people the person answers in proportion to
+    how many replies each has, so a few long chats do not fill the test. The same ones every
+    time, in their order."""
+    if not limit or len(cases) <= limit:
+        return cases
+    groups: dict[tuple[str, ...], list[int]] = defaultdict(list)
+    for index, case in enumerate(cases):
+        groups[tuple(sorted(case.others))].append(index)
+    shares = {key: limit * len(found) / len(cases) for key, found in groups.items()}
+    quota = {key: int(share) for key, share in shares.items()}
+    by_remainder = sorted(groups, key=lambda key: (quota[key] - shares[key], key))
+    for key in by_remainder[: limit - sum(quota.values())]:
+        quota[key] += 1
+    rng = random.Random(seed)
+    chosen = [i for key, found in groups.items() for i in rng.sample(found, quota[key])]
+    return [cases[i] for i in sorted(chosen)]
+
+
+def patiently(call: Callable[[], list[str]]) -> list[str]:
+    """One engine's answer, tried again when the provider is busy."""
+    for pause in (*RETRY_PAUSES, None):
+        try:
+            return call()
+        except ditto_llm.Retryable:
+            if pause is None:
+                raise
+            time.sleep(pause)
+    raise AssertionError("unreachable")
 
 
 def _request(case: Case) -> engine.ChatRequest:
@@ -168,7 +212,7 @@ def estimate(
 ) -> dict:
     """How many cases, LLM calls and tokens a run would take, and about what it would cost."""
     every = build_cases(root)
-    cases = every[:limit] if limit else every
+    cases = sample(every, limit)
     names = ["twin", "baseline"] + (["lora", "both"] if lora_engine.endpoint() else [])
     system = len(state.system_prompt())
     calls = tokens_in = tokens_out = 0
@@ -201,6 +245,7 @@ def estimate(
         "input_tokens": int(tokens_in),
         "output_tokens": int(tokens_out),
         "usd": None if cost is None else round(cost, 3),
+        "minutes": max(1, round(calls * SECONDS_PER_CALL / WORKERS / 60)) if calls else 0,
     }
 
 
@@ -216,55 +261,60 @@ def run(
     """Run the replay test and write the report to out_dir (root/eval by default).
     Returns the report. on_progress(done, total) follows the answers, then the verdicts."""
     names = read_participants(root / "normalized")
-    cases = build_cases(root)
-    if limit and len(cases) > limit:
-        cases = random.Random(seed).sample(cases, limit)
+    cases = sample(build_cases(root), limit, seed)
     judging = judge_llm is not None and len(engines) >= 2
     total = len(cases) + (len(list(combinations(engines, 2))) * len(cases) if judging else 0)
     done = 0
+    counting = threading.Lock()
 
     def step() -> None:
         nonlocal done
-        done += 1
-        if on_progress is not None:
-            on_progress(done, total)
+        with counting:
+            done += 1
+            if on_progress is not None:
+                on_progress(done, total)
 
     if on_progress is not None:
         on_progress(0, total)
-    rows = []
-    for case in cases:
+
+    def answer_case(case: Case) -> dict:
         answers: dict[str, list[str]] = {}
         failed: dict[str, str] = {}
         for name, answer in engines.items():
             try:
                 # An engine may answer with one text that holds several messages.
-                answers[name] = [part for text in answer(case) for part in split_turn(text)]
+                said = patiently(lambda answer=answer: answer(case))
+                answers[name] = [part for text in said for part in split_turn(text)]
             except Exception as error:  # noqa: BLE001  (one failed answer must not stop the run)
                 answers[name] = []
                 failed[name] = type(error).__name__
-        rows.append(
-            {
-                "id": case.id,
-                "kind": case.kind,
-                "with": [names.name(other) for other in case.others],
-                "context": [
-                    {
-                        "author": names.name(turn.author),
-                        "is_subject": turn.is_subject,
-                        "messages": turn.messages,
-                    }
-                    for turn in case.context[-SHOWN_CONTEXT_TURNS:]
-                ],
-                "reference": case.reference,
-                "answers": answers,
-                "failed": failed,
-                "measures": {
-                    name: metrics.compare(answer, case.reference)
-                    for name, answer in answers.items()
-                },
-            }
-        )
-        step()
+        return {
+            "id": case.id,
+            "kind": case.kind,
+            "with": [names.name(other) for other in case.others],
+            "context": [
+                {
+                    "author": names.name(turn.author),
+                    "is_subject": turn.is_subject,
+                    "messages": turn.messages,
+                }
+                for turn in case.context[-SHOWN_CONTEXT_TURNS:]
+            ],
+            "reference": case.reference,
+            "answers": answers,
+            "failed": failed,
+            "measures": {
+                name: metrics.compare(answer, case.reference) for name, answer in answers.items()
+            },
+        }
+
+    # Several cases at once; the rows keep the cases' order.
+    rows: list[dict] = [{} for _ in cases]
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        running = {pool.submit(answer_case, case): index for index, case in enumerate(cases)}
+        for finished in as_completed(running):
+            rows[running[finished]] = finished.result()
+            step()
 
     report = {
         "subject": names.subject.name,
@@ -280,7 +330,9 @@ def run(
         "rows": rows,
     }
     if judging and rows:
-        report["judge"] = judge.run(rows, list(engines), judge_llm, on_step=step)
+        report["judge"] = judge.run(
+            rows, list(engines), judge_llm, on_step=step, workers=WORKERS, retry=RETRY_PAUSES
+        )
 
     out = out_dir or root / "eval"
     out.mkdir(parents=True, exist_ok=True)

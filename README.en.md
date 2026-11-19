@@ -38,7 +38,7 @@ For Anthropic: `LLM_PROVIDER=anthropic` and, for example, `LLM_MODEL=claude-opus
 - **Measurable fidelity:** a test on replies the twin never saw, against a baseline, with a blind judge. And a game for people: "Which one is real?" (Ποιο είναι το αληθινό;).
 - **Gets better with use:** under every answer, "I wouldn't say it like that" (Δεν θα το έλεγα έτσι) keeps the right wording for next time.
 - **Psychometric profile:** Big Five and what the person does in six situations, with evidence. For people to read, not for the twin.
-- **A face from the socials:** their best portrait becomes a 3D face whose eyes look around and blink. It always says "AI twin".
+- **A face from the socials:** their best portrait becomes a whole 3D head whose eyes look around and blink. It always says "AI twin".
 - **Everything from the page:** upload exports, see the cost before the analysis, build, compare twins, read Analytics.
 
 ## The page
@@ -110,6 +110,8 @@ For every reply of the person that was set aside, the twin gets the conversation
 - **Baseline:** the same LLM, told only the person's name. Its gap from the twin is what the system learned.
 - **Blind judge:** an LLM sees the real reply and two candidates without knowing which is which, and judges twice with the order swapped.
 - **People:** in "Which one is real?", if the twin could not be told apart at all, you would pick the right one about half the time.
+
+Only replies with words count: a bare photo or a sticker is not compared. From the page the test takes a sample of 150 replies, spread over the people the person writes to, and makes 8 LLM calls at once.
 
 **Results for Aris** (16 replies, judged by `gpt-6-luna`):
 

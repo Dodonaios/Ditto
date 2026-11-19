@@ -31,6 +31,17 @@ def message_text(message: Message) -> str:
     return placeholder
 
 
+def words_of(text: str) -> str:
+    """What a message says in words, from its text as message_text gives it: a photo or a
+    sticker says nothing, a voice message says what was transcribed of it."""
+    for placeholder in PLACEHOLDERS.values():
+        if text == placeholder:
+            return ""
+        if text.startswith(placeholder + " "):
+            return text[len(placeholder) + 1 :].strip()
+    return text
+
+
 def join_turn(messages: list[str]) -> str:
     return MESSAGE_BREAK.join(messages)
 
