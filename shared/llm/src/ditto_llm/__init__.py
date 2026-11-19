@@ -6,6 +6,8 @@ environment: LLM_PROVIDER, LLM_MODEL, LLM_API_KEY.
 """
 
 import os
+import time
+from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -35,6 +37,23 @@ class LLMError(RuntimeError):
 
 class Retryable(LLMError):
     """Worth trying again in a moment: a rate limit, a busy server, a dropped connection."""
+
+
+# The pauses before each new try of a call the provider was too busy for, in seconds.
+RETRY_PAUSES = (4, 10, 25, 60)
+
+
+def patiently[T](call: Callable[[], T], pauses: tuple[float, ...] | None = None) -> T:
+    """The call, tried again after growing pauses while the provider is too busy for it
+    (Retryable). Any other error is raised at once, and so is the last Retryable."""
+    for pause in (*(RETRY_PAUSES if pauses is None else pauses), None):
+        try:
+            return call()
+        except Retryable:
+            if pause is None:
+                raise
+            time.sleep(pause)
+    raise AssertionError("unreachable")
 
 
 class LLM(Protocol):

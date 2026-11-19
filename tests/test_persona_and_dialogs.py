@@ -2,6 +2,8 @@
 
 import re
 import shutil
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,7 +29,7 @@ from ditto_schema.persona import (
     load_persona,
 )
 from ditto_schema.protocol import MESSAGE_BREAK, join_turn, split_turn
-from ditto_schema.psychometrics import PsychometricSections
+from ditto_schema.psychometrics import PsychometricSections, load_profile
 
 REPO = Path(__file__).resolve().parent.parent
 PERSONA = REPO / "demo" / "persona"
@@ -340,3 +342,70 @@ def test_dialog_dataset_is_built_from_train_dialogs_only(root, capsys):
     ]
     text = (root / "datasets" / "dialogs_v0.jsonl").read_text(encoding="utf-8")
     assert held and not any(content in text for content in held)
+
+
+class SlowLLM(FakeLLM):
+    """The fake model, taking a moment per call and counting how many run at once."""
+
+    def __init__(self, busy_first: int = 0):
+        super().__init__()
+        self.running = 0
+        self.most = 0
+        self.busy_left = busy_first
+        self.lock = threading.Lock()
+
+    def structured(self, system, prompt, schema):
+        with self.lock:
+            if self.busy_left:
+                self.busy_left -= 1
+                raise ditto_llm.Retryable("busy")
+            self.running += 1
+            self.most = max(self.most, self.running)
+        try:
+            time.sleep(0.05)
+            return super().structured(system, prompt, schema)
+        finally:
+            with self.lock:
+                self.running -= 1
+
+
+def test_parts_are_read_side_by_side_and_merged_in_their_order(root, monkeypatch):
+    monkeypatch.setattr(analyzer, "WORKERS", 3)
+    corpus = load_corpus(root)
+    monkeypatch.setattr(
+        analyzer.Corpus, "batches", lambda self, max_chars=5_000: _batches(self, max_chars)
+    )
+    parts = list(corpus.batches())
+    llm = SlowLLM()
+
+    persona = analyzer.analyze(corpus, llm)
+
+    assert llm.most > 1  # several parts at once
+    merge = llm.prompts[-1]
+    firsts = [re.findall(r"\[(m\d+)\]", part)[0] for part in parts]
+    positions = [merge.index(f'"{ref}"') for ref in firsts if f'"{ref}"' in merge]
+    assert positions == sorted(positions) and len(positions) > 1  # the parts in their order
+    assert persona.knowledge
+
+
+def test_a_busy_provider_is_tried_again_and_both_are_kept(root, monkeypatch):
+    monkeypatch.setattr(ditto_llm, "RETRY_PAUSES", (0, 0))
+    llm = SlowLLM(busy_first=2)
+
+    analyzer.run(root, llm)
+
+    assert load_persona(root / "analysis") is not None
+    assert load_profile(root / "analysis") is not None
+
+
+def test_a_failed_persona_still_keeps_the_profile(root):
+    class Broken(FakeLLM):
+        def structured(self, system, prompt, schema):
+            if schema is PersonaSections:
+                raise ditto_llm.LLMError("no answer")
+            return super().structured(system, prompt, schema)
+
+    with pytest.raises(ditto_llm.LLMError):
+        analyzer.run(root, Broken())
+    assert load_persona(root / "analysis") is None
+    assert load_profile(root / "analysis") is not None

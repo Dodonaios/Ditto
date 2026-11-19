@@ -13,7 +13,6 @@ import json
 import os
 import random
 import threading
-import time
 from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -142,14 +141,7 @@ def sample(cases: list[Case], limit: int | None, seed: int = 0) -> list[Case]:
 
 def patiently(call: Callable[[], list[str]]) -> list[str]:
     """One engine's answer, tried again when the provider is busy."""
-    for pause in (*RETRY_PAUSES, None):
-        try:
-            return call()
-        except ditto_llm.Retryable:
-            if pause is None:
-                raise
-            time.sleep(pause)
-    raise AssertionError("unreachable")
+    return ditto_llm.patiently(call, RETRY_PAUSES)
 
 
 def _request(case: Case) -> engine.ChatRequest:
