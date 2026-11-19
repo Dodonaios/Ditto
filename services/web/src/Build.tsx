@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getJson } from "./api";
 import { Ditto } from "./Ditto";
+import { EngineChoice } from "./EngineChoice";
 
 // Step 0: build a twin from the page. Data → who consents → the steps → done.
 // The same steps as the command line, run by the builder service; counts only come back.
@@ -10,6 +11,7 @@ type Screen = "data" | "people" | "build" | "done";
 
 type BuildInfo = {
   mode: "demo" | "own";
+  profile: string;
   storage: "volume" | "folder";
   can_upload: boolean;
   raw: Record<string, number>;
@@ -544,6 +546,7 @@ function BuildScreen({ info, next }: { info: BuildInfo; next: () => void }) {
         Πρώτα τα δωρεάν βήματα, που τρέχουν σε αυτόν τον υπολογιστή. Μετά η ανάλυση, που καλεί το LLM: πριν ξεκινήσει
         βλέπεις πόσο θα κοστίσει. Η μνήμη του twin χτίζεται μόνη της όταν τελειώσουν.
       </p>
+      <EngineChoice profile={info.profile} mode={info.mode} storage={info.storage} />
       <div className="build-actions">
         <button className="send" disabled={running} onClick={() => void buildFree()}>
           {status ? "Χτίσε ξανά" : "Χτίσε"}
