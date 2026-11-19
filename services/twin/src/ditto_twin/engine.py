@@ -359,6 +359,7 @@ class StateCache:
         self._locks: dict[str, threading.Lock] = {}
         self._locks_lock = threading.Lock()
         self._loaded: dict[str, tuple[tuple, TwinState | None]] = {}
+        self._preparing: set[str] = set()
 
     def _embedder_once(self) -> Embedder | None:
         with self._embedder_lock:
@@ -372,9 +373,42 @@ class StateCache:
         with self._locks_lock:
             self._loaded.pop(str(root), None)
 
-    def get(self, root: Path, memory_dir: Path | None = None) -> TwinState | None:
+    @staticmethod
+    def _stamp(root: Path) -> tuple:
         files = [root / "analysis" / SNAPSHOT_FILE, root / "normalized" / MESSAGES_FILE]
-        stamp = tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
+        return tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
+
+    def ready(self, root: Path) -> bool:
+        """Whether a root's state is loaded and up to date: asking for it waits for nothing."""
+        cached = self._loaded.get(str(root))
+        return cached is not None and cached[0] == self._stamp(root)
+
+    def prepare(self, root: Path, memory_dir: Path | None = None) -> bool:
+        """True when the root is ready now; otherwise start loading it in the background (once)
+        and return False. The first time, a footprint of tens of thousands of messages takes a
+        minute or two: its memory is turned into vectors on the processor."""
+        if self.ready(root):
+            return True
+        key = str(root)
+        with self._locks_lock:
+            if key in self._preparing:
+                return False
+            self._preparing.add(key)
+
+        def work() -> None:
+            try:
+                self.get(root, memory_dir)
+            except Exception:  # noqa: BLE001  (the next request tries again, and reports it)
+                pass
+            finally:
+                with self._locks_lock:
+                    self._preparing.discard(key)
+
+        threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def get(self, root: Path, memory_dir: Path | None = None) -> TwinState | None:
+        stamp = self._stamp(root)
         key = str(root)
         with self._locks_lock:
             lock = self._locks.setdefault(key, threading.Lock())

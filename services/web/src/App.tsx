@@ -303,6 +303,8 @@ export function App() {
   const [profiles, setProfiles] = useState<ProfilesResponse | null>(null);
   // The twin being opened: the page follows once its data is in.
   const [pending, setPending] = useState<string | null>(null);
+  // A twin opened for the first time with a large footprint: its memory is being prepared.
+  const [preparing, setPreparing] = useState<string | null>(null);
 
   const load = useCallback(() => {
     clearCache();
@@ -364,6 +366,15 @@ export function App() {
         });
         if (!response.ok) throw new Error(String(response.status));
       }
+      // Wait until the twin's memory is ready, saying so if it takes more than a moment.
+      const began = Date.now();
+      for (;;) {
+        const { ready } = await getJson<{ ready: boolean }>("/api/twin/ready");
+        if (ready) break;
+        if (Date.now() - began > 600) setPreparing(id);
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      setPreparing(null);
       clearCache();
       const overview = await loadOverview();
       // A twin that can answer opens at the chat; one being built, where it stands.
@@ -378,6 +389,7 @@ export function App() {
     } catch {
       setState({ kind: "error" });
       setPending(null);
+      setPreparing(null);
     }
   }
 
@@ -483,6 +495,16 @@ export function App() {
         </button>
       </nav>
 
+      {preparing && (
+        <div className="preparing" role="status">
+          <span className="preparing-dot" aria-hidden="true" />
+          Ετοιμάζεται η μνήμη του «
+          {profiles?.profiles.find((card) => card.id === preparing)
+            ? profileName(profiles.profiles.find((card) => card.id === preparing)!)
+            : "twin"}
+          ». Γίνεται μία φορά, και με πολλά μηνύματα παίρνει ένα-δύο λεπτά.
+        </div>
+      )}
       <main className="page">
         {state.kind === "error" && <p className="notice">Το twin API δεν απαντά.</p>}
 

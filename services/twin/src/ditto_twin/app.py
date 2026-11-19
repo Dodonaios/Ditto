@@ -340,12 +340,14 @@ def analytics_view() -> dict:
         card = _card(profile, root, kind)
         if not card["progress"]["built"]:
             continue
+        # A twin still being prepared is not waited for: its counts show once it is ready.
         try:
-            state = (
-                twin_state()
-                if os.environ.get("DITTO_DATA_ROOT")
-                else _states.get(root, memory_dir(profile))
-            )
+            if os.environ.get("DITTO_DATA_ROOT"):
+                state = twin_state()
+            elif _states.prepare(root, memory_dir(profile)):
+                state = _states.get(root, memory_dir(profile))
+            else:
+                state = None
         except (OSError, ValueError):
             state = None
         fingerprint = style.fingerprint(root)
@@ -417,6 +419,13 @@ def _state_of(profile: str):
     if os.environ.get("DITTO_DATA_ROOT"):
         return twin_state()
     return _states.get(root, memory_dir(workspace.resolve(profile)))
+
+
+@app.get("/twin/ready")
+def twin_ready() -> dict:
+    """Whether the twin shown can answer at once. If not, its memory starts being prepared in
+    the background, and the page waits for it here instead of on a request that hangs."""
+    return {"ready": _states.prepare(data_root(), memory_dir())}
 
 
 @app.get("/twin")
