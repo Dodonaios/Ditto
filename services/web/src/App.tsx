@@ -9,6 +9,8 @@ import {
   type ProfilesResponse,
   type TwinInfo,
   clearCache,
+  count,
+  counted,
   getCached,
   getJson,
   maskStyle,
@@ -27,6 +29,7 @@ import { EvalView } from "./EvalView";
 import { Analytics } from "./Analytics";
 import { ChartIcon, ColumnsIcon, DocIcon, UsersIcon } from "./Icons";
 import { Persona } from "./Persona";
+import { FACE_CHANGED } from "./PhotoChoice";
 import { Profiles } from "./Profiles";
 import { StyleCard } from "./StyleCard";
 import { Twin } from "./Twin";
@@ -181,7 +184,7 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
           </div>
           <div className="figures">
             <div>
-              <div className="figure-value">{messages || "—"}</div>
+              <div className="figure-value">{messages ? count(messages) : "—"}</div>
               <div className="figure-name">μηνύματα</div>
             </div>
             <div>
@@ -193,7 +196,7 @@ function Person({ overview, title }: { overview: Overview; title: string }) {
               <div className="figure-name">ευρήματα</div>
             </div>
             <div>
-              <div className="figure-value">{twin.available ? twin.memories : "—"}</div>
+              <div className="figure-value">{twin.available ? count(twin.memories) : "—"}</div>
               <div className="figure-name">αναμνήσεις</div>
             </div>
           </div>
@@ -240,8 +243,9 @@ function PersonBar({ overview, title }: { overview: Overview; title: string }) {
       </div>
       <div className="person-bar-sub">
         {twin.available ? `AI αντίγραφο · στιγμιότυπο ${day(twin.snapshot)}` : "Δεν υπάρχει ακόμα twin"}
-        {messages > 0 && ` · ${messages} μηνύματα από ${sources.length} πηγές`}
-        {overview.findings !== null && ` · ${overview.findings} ευρήματα`}
+        {messages > 0 &&
+          ` · ${counted(messages, "μήνυμα", "μηνύματα")} από ${counted(sources.length, "πηγή", "πηγές")}`}
+        {overview.findings !== null && ` · ${counted(overview.findings, "εύρημα", "ευρήματα")}`}
       </div>
     </section>
   );
@@ -343,6 +347,15 @@ export function App() {
   useEffect(() => {
     load();
     loadProfiles();
+  }, [load, loadProfiles]);
+  // Another photo chosen for the twin: its picture in the header and on its card follows.
+  useEffect(() => {
+    const changed = () => {
+      load();
+      loadProfiles();
+    };
+    window.addEventListener(FACE_CHANGED, changed);
+    return () => window.removeEventListener(FACE_CHANGED, changed);
   }, [load, loadProfiles]);
   // The header, steps and card rise in once, when the page first opens; after that only the
   // view transitions move things, so nothing moves twice.

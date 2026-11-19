@@ -348,7 +348,7 @@ def _card(profile: str, root: Path, kind: str) -> dict:
     if evaluated is not None:
         bursts = evaluated.get("engines", {}).get("twin", {}).get("measures", {}).get("bursts")
     fingerprint = style.fingerprint(root)
-    query = f"?profile={profile}"
+    query = f"?profile={profile}&v={_face_version(face_dir)}"
     built = (root / "normalized" / CONVERSATIONS_FILE).is_file()
     return {
         "id": profile,
@@ -699,6 +699,15 @@ def compare(request: CompareRequest) -> dict:
     return {"available": True, "engine": llm.name, "answers": answers}
 
 
+def _face_version(face_dir: Path) -> int:
+    """Changes whenever the portrait does (another photo was chosen), so its address does too
+    and the page shows the new one at once."""
+    try:
+        return (face_dir / "portrait.jpg").stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
 @app.get("/face")
 def face() -> dict:
     """The points of the person's face, for the 3D face beside the chat."""
@@ -707,9 +716,10 @@ def face() -> dict:
         return {"available": False}
     points = json.loads(mesh.read_text(encoding="utf-8"))
     # Each twin's picture has its own address: the same one for all would let the browser
-    # show the last twin's face after a switch.
+    # show the last twin's face after a switch. A new choice of photo changes it too.
     shown = _profile()
-    query = f"?profile={shown}" if shown else ""
+    version = _face_version(data_root() / "face")
+    query = f"?profile={shown}&v={version}" if shown else f"?v={version}"
     found = {"available": True, "portrait": f"/api/face/portrait.jpg{query}", **points}
     if (data_root() / "face" / "portrait_mask.png").is_file():
         found["mask"] = f"/api/face/portrait_mask.png{query}"

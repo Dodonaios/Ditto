@@ -508,3 +508,29 @@ def test_deleting_an_upload_builds_the_twin_again_and_notes_can_be_pasted(client
     # The synthetic persona takes no notes: its data comes from the repo.
     client.post("/workspace", json={"active": "demo"})
     assert client.post("/notes", json={"text": "x"}).status_code == 403
+
+
+def test_a_portrait_is_chosen_from_the_page_and_shown_everywhere(client, tmp_path):
+    face = tmp_path / "work" / "face"
+    for number, picture in enumerate([b"first", b"second"]):
+        choice = face / "choices" / str(number)
+        choice.mkdir(parents=True)
+        (choice / "portrait.jpg").write_bytes(picture)
+        mesh = {"size": 512, "landmarks": [[number, 0, 0]]}
+        (choice / "face_mesh.json").write_text(json.dumps(mesh))
+        (choice / "key.txt").write_text(f"{number:016x}\n")
+    (face / "portrait.jpg").write_bytes(b"first")
+    (face / "face_mesh.json").write_text(json.dumps({"size": 512, "landmarks": [[0, 0, 0]]}))
+
+    found = client.get("/face/choices").json()
+    assert [(c["number"], c["chosen"]) for c in found["choices"]] == [(0, True), (1, False)]
+    assert client.get("/face/choices/1.jpg").content == b"second"
+    assert client.get("/face/choices/5.jpg").status_code == 404
+
+    after = client.post("/face/choose", json={"number": 1}).json()
+    assert [(c["number"], c["chosen"]) for c in after["choices"]] == [(0, False), (1, True)]
+    # The same picture for the profile photo and the 3D face: one portrait, and its points.
+    assert (face / "portrait.jpg").read_bytes() == b"second"
+    assert json.loads((face / "face_mesh.json").read_text())["landmarks"] == [[1, 0, 0]]
+    assert json.loads((face / "chosen.json").read_text()) == {"key": "0000000000000001"}
+    assert client.post("/face/choose", json={"number": 7}).status_code == 404

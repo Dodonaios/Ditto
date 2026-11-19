@@ -13,14 +13,20 @@
     POST /profiles   make a new, empty twin of your own, and show it
     POST /profiles/{id}/forget  delete one of your twins (the Docker volume only)
     POST /own/forget delete the twin of your own that is shown (as before profiles)
+    GET  /face/choices          the portraits of the person to choose from (numbers only)
+    GET  /face/choices/{n}.jpg  one of them, to show
+    POST /face/choose           make one of them the portrait: profile photo and 3D face
+    POST /face/run              the face step alone, to find them for an older twin
 
 It listens only inside the compose network; the web server forwards to it.
 """
 
+import hashlib
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 import ditto_llm
@@ -288,6 +294,80 @@ def psychometrics() -> dict:
 @app.get("/status")
 def status() -> dict:
     return jobs.status()
+
+
+def _digest(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+@app.get("/face/choices")
+def face_choices() -> dict:
+    """The portraits of the person kept by the face step, the best first, and which one is
+    the portrait now. Numbers only: the pictures come one by one, from the next address."""
+    from ditto_face import pipeline
+
+    out = workspace.current().work / "face"
+    found = pipeline.choices(out)
+    current = _digest(out / pipeline.PORTRAIT_FILE)
+    raw = workspace.current().work / "raw"
+    shown = []
+    for choice in found:
+        picture = choice / pipeline.PORTRAIT_FILE
+        chosen = current is not None and _digest(picture) == current
+        shown.append(
+            {"number": int(choice.name), "chosen": chosen, "version": picture.stat().st_mtime_ns}
+        )
+    return {
+        "choices": shown,
+        # An older twin has a portrait but none kept to choose from: the face step finds them.
+        "can_search": raw.is_dir() and any(raw.iterdir()),
+        "running": jobs.status()["running"],
+    }
+
+
+@app.get("/face/choices/{number}.jpg", response_model=None)
+def face_choice(number: int) -> FileResponse | Response:
+    """One kept portrait, to show among the choices. It is the person's own, on their own
+    computer, and never cached elsewhere."""
+    from ditto_face import pipeline
+
+    out = workspace.current().work / "face"
+    found = {choice.name: choice for choice in pipeline.choices(out)}
+    choice = found.get(str(number))
+    if choice is None:
+        return Response(status_code=404)
+    picture = choice / pipeline.PORTRAIT_FILE
+    return FileResponse(picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+class ChoiceRequest(BaseModel):
+    number: int
+
+
+@app.post("/face/choose")
+def face_choose(request: ChoiceRequest) -> dict:
+    """Make one kept portrait the portrait: the profile photo and the 3D face are the same
+    picture. Kept when the twin is built again, as long as that photo is still there."""
+    from ditto_face import pipeline
+
+    if jobs.status()["running"]:
+        raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
+    if not pipeline.choose_portrait(workspace.current().work / "face", request.number):
+        raise HTTPException(404, "Δεν υπάρχει αυτή η φωτογραφία.")
+    return face_choices()
+
+
+@app.post("/face/run")
+def face_run() -> dict:
+    """The face step alone: finds the portraits to choose from for a twin built before."""
+    space = workspace.current()
+    raw = space.work / "raw"
+    if space.mode != active_workspace.DEMO and not (raw.is_dir() and any(raw.iterdir())):
+        raise HTTPException(409, "Δεν υπάρχουν φωτογραφίες σε αυτό το twin.")
+    return _start(["face"])
 
 
 def _has_data(profile: str) -> bool:

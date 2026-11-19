@@ -2,7 +2,7 @@
 // first; then the person's own twins, and a card to make a new one.
 import { useState } from "react";
 
-import { type ProfileCard, fidelityPhrase, maskStyle, profileName, traitPhrase } from "./api";
+import { count, type ProfileCard, fidelityPhrase, maskStyle, profileName, traitPhrase } from "./api";
 import { Spend } from "./Spend";
 import { Ditto } from "./Ditto";
 import { ColumnsIcon, PlusIcon } from "./Icons";
@@ -61,6 +61,7 @@ function Card({
           <img
             className="portrait"
             data-face={card.id}
+            decoding="async"
             src={card.portrait}
             alt=""
             style={{ ...maskStyle(card.mask), ...face }}
@@ -85,7 +86,7 @@ function Card({
         <>
           <div className="profile-figures">
             <div>
-              <div className="figure-value">{card.messages}</div>
+              <div className="figure-value">{count(card.messages)}</div>
               <div className="figure-name">μηνύματα</div>
             </div>
             <div>

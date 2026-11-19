@@ -549,7 +549,7 @@ def test_face_comes_with_the_mask_that_leaves_out_the_background(root):
 
     (face / "portrait_mask.png").write_bytes(b"png")
     found = client.get("/face").json()
-    assert found["available"] and found["mask"] == "/api/face/portrait_mask.png"
+    assert found["available"] and found["mask"].startswith("/api/face/portrait_mask.png?v=")
     served = client.get("/face/portrait_mask.png")
     assert served.status_code == 200 and served.headers["cache-control"] == "no-store"
 
@@ -628,8 +628,14 @@ def test_each_twin_has_its_own_picture_address(root, monkeypatch):
     found = TestClient(twin_app.app).get("/face").json()
 
     # Otherwise the browser keeps the last twin's picture after a switch.
-    assert found["portrait"] == "/api/face/portrait.jpg?profile=twin-abc123"
-    assert found["mask"] == "/api/face/portrait_mask.png?profile=twin-abc123"
+    version = (face / "portrait.jpg").stat().st_mtime_ns
+    assert found["portrait"] == f"/api/face/portrait.jpg?profile=twin-abc123&v={version}"
+    assert found["mask"] == f"/api/face/portrait_mask.png?profile=twin-abc123&v={version}"
+
+    # Another photo chosen: another address, so the page shows it at once.
+    time.sleep(0.01)
+    (face / "portrait.jpg").write_bytes(b"another made-up jpeg")
+    assert TestClient(twin_app.app).get("/face").json()["portrait"] != found["portrait"]
 
 
 def test_corrections_come_first_and_can_be_deleted(root, monkeypatch):

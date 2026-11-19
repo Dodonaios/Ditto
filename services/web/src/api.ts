@@ -129,6 +129,12 @@ export type Turn = { role: "them" | "twin"; text: string };
 // How a turn of several messages is written as one text: the same marker as the dataset.
 export const MESSAGE_BREAK = "<|next|>";
 
+/** A count as people read it: 33.078, not 33078. */
+export const count = (value: number) => value.toLocaleString("el-GR");
+
+/** A count with its noun, singular or plural: "1 πηγή", "3 πηγές". */
+export const counted = (value: number, one: string, many: string) => `${count(value)} ${value === 1 ? one : many}`;
+
 export const SOURCE_LABELS: Record<string, string> = {
   whatsapp: "chat",
   email: "email",

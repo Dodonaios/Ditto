@@ -6,6 +6,7 @@ import { createDitto, faceDepth } from "./dittoBlob";
 import { applyLook, type EyeUniforms, eyeMotion, eyeUniforms, findEyes, followPointer, withEyes } from "./faceEyes";
 import { FACE_TRIANGLES } from "./faceMesh";
 import { FACE_OVAL } from "./faceParts";
+import { FACE_CHANGED, PhotoChoice } from "./PhotoChoice";
 import { pixelRatio, startLoop } from "./renderLoop";
 
 // The same lighting everywhere the head looks straight ahead: there, ambient plus key make
@@ -305,6 +306,7 @@ export function Face() {
   const [phase, setPhase] = useState<Phase>("ditto");
   const holder = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(savedFollow);
+  const [choosing, setChoosing] = useState(false);
   // Read on every frame: switching it on or off does not rebuild the scene.
   const following = useRef(follow);
   following.current = follow;
@@ -327,10 +329,15 @@ export function Face() {
     };
   }, []);
 
+  // Loaded again when another photo is chosen: the new face then grows out of Ditto.
   useEffect(() => {
-    getJson<FaceInfo>("/api/face")
-      .then(setFace)
-      .catch(() => setFace({ available: false }));
+    const load = () =>
+      getJson<FaceInfo>("/api/face")
+        .then(setFace)
+        .catch(() => setFace({ available: false }));
+    load();
+    window.addEventListener(FACE_CHANGED, load);
+    return () => window.removeEventListener(FACE_CHANGED, load);
   }, []);
 
   useEffect(() => {
@@ -397,28 +404,42 @@ export function Face() {
 
   if (!face?.available) return null;
   return (
-    <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
-      <div className="face-canvas" ref={holder} />
-      <span className="face-badge">AI twin</span>
-      <button
-        type="button"
-        className="face-follow"
-        aria-pressed={follow}
-        title="Τα μάτια ακολουθούν τον κέρσορα"
-        onClick={(event) => {
-          event.stopPropagation();
-          const next = !follow;
-          setFollow(next);
-          try {
-            window.localStorage.setItem(FOLLOW_KEY, next ? "on" : "off");
-          } catch {
-            // Not kept: this browser stores nothing for the page.
-          }
-        }}
-      >
-        <span className="face-follow-switch" aria-hidden="true" />
-        Κέρσορας
-      </button>
-    </div>
+    <>
+      <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
+        <div className="face-canvas" ref={holder} />
+        <span className="face-badge">AI twin</span>
+        <button
+          type="button"
+          className="face-follow"
+          aria-pressed={follow}
+          title="Τα μάτια ακολουθούν τον κέρσορα"
+          onClick={(event) => {
+            event.stopPropagation();
+            const next = !follow;
+            setFollow(next);
+            try {
+              window.localStorage.setItem(FOLLOW_KEY, next ? "on" : "off");
+            } catch {
+              // Not kept: this browser stores nothing for the page.
+            }
+          }}
+        >
+          <span className="face-follow-switch" aria-hidden="true" />
+          Κέρσορας
+        </button>
+        <button
+          type="button"
+          className="face-photo"
+          title="Άλλη φωτογραφία για το πρόσωπο και το προφίλ"
+          onClick={(event) => {
+            event.stopPropagation();
+            setChoosing(true);
+          }}
+        >
+          Φωτογραφία
+        </button>
+      </div>
+      {choosing && <PhotoChoice onClose={() => setChoosing(false)} />}
+    </>
   );
 }
