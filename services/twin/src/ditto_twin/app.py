@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -16,6 +17,7 @@ import ditto_llm
 from ditto_schema import SCHEMA_VERSION, load_split, workspace
 from ditto_schema.io import (
     CONVERSATIONS_FILE,
+    MESSAGES_FILE,
     REPORT_FILE,
     read_conversations,
     read_messages,
@@ -79,13 +81,24 @@ def all_profiles() -> list[str]:
 
 
 def warm_up() -> None:
-    """Load the twin shown now, then all the others, so that switching between twins on the
-    page waits for nothing."""
+    """Load the twin shown now, then the others, so that switching between twins on the page
+    waits for little. The others give way to the page: the twin it shows is always loaded next,
+    and none loads while the page waits for one, since they would share the processor and
+    both take far longer."""
+    # The embedding model and the LLM provider's library take seconds to load the first time:
+    # both start at once, while the first twin's messages are read.
+    _states.start_embedder()
+    threading.Thread(target=_llm, daemon=True).start()
     if os.environ.get("DITTO_DATA_ROOT"):
         twin_state()
         return
-    shown = workspace.active()
-    for which in dict.fromkeys([shown, *all_profiles()]):
+    waiting = list(dict.fromkeys([workspace.active(), *all_profiles()]))
+    while waiting:
+        while _states.busy():
+            time.sleep(0.5)
+        shown = workspace.active()
+        which = shown if shown in waiting else waiting[0]
+        waiting.remove(which)
         try:
             _states.get(workspace.root(which), memory_dir(which))
         except (OSError, ValueError):
@@ -147,26 +160,47 @@ def footprint() -> dict:
 EXCERPT_CHARS = 400
 
 
+# The excerpts found so far, per data root, while its messages stay the same. The Persona
+# Model and the profile ask for the same evidence on every visit, and reading tens of
+# thousands of messages again each time takes seconds.
+_excerpt_cache: dict[str, tuple[tuple, set[str], dict[str, dict]]] = {}
+_excerpt_lock = threading.Lock()
+
+
 def _excerpts(wanted: set[str], split) -> dict[str, dict]:
     """The messages behind some findings, as the page shows them. Evidence comes from the
     train part only; anything else is not shown."""
-    normalized = data_root() / "normalized"
-    conversations = {c.conversation_id: c for c in read_conversations(normalized)}
-    excerpts: dict[str, dict] = {}
-    for message in read_messages(normalized):
-        if message.id in wanted and split.in_train(message.conversation_id, message.sequence):
-            conversation = conversations[message.conversation_id]
-            text = message_text(message)
-            excerpts[message.id] = {
-                "id": message.id,
-                "source": conversation.source,
-                "title": conversation.title,
-                "author": message.author,
-                "is_subject": message.is_subject,
-                "timestamp": message.timestamp.isoformat(),
-                "text": text[:EXCERPT_CHARS] + ("…" if len(text) > EXCERPT_CHARS else ""),
-            }
-    return excerpts
+    root = data_root()
+    normalized = root / "normalized"
+    split_file = root / "split" / "split.json"
+    files = [normalized / MESSAGES_FILE, normalized / CONVERSATIONS_FILE, split_file]
+    stamp = tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
+    with _excerpt_lock:
+        cached = _excerpt_cache.get(str(root))
+        if cached is None or cached[0] != stamp:
+            cached = (stamp, set(), {})
+            _excerpt_cache[str(root)] = cached
+        _, searched, found = cached
+        missing = wanted - searched
+        if missing:
+            conversations = {c.conversation_id: c for c in read_conversations(normalized)}
+            for message in read_messages(normalized):
+                if message.id not in missing:
+                    continue
+                if split.in_train(message.conversation_id, message.sequence):
+                    conversation = conversations[message.conversation_id]
+                    text = message_text(message)
+                    found[message.id] = {
+                        "id": message.id,
+                        "source": conversation.source,
+                        "title": conversation.title,
+                        "author": message.author,
+                        "is_subject": message.is_subject,
+                        "timestamp": message.timestamp.isoformat(),
+                        "text": text[:EXCERPT_CHARS] + ("…" if len(text) > EXCERPT_CHARS else ""),
+                    }
+            searched |= missing
+        return {i: found[i] for i in wanted if i in found}
 
 
 def _with_excerpts(items: list, excerpts: dict[str, dict]) -> list[dict]:

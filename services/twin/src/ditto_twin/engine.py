@@ -8,6 +8,7 @@ Inside the conversation the twin never points at them; they are shown next to it
 
 import os
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -300,9 +301,13 @@ def measured_block(fingerprint: dict | None) -> str:
 
 
 def load_state(
-    root: Path, embedder: Embedder | None, memory_dir: Path | None = None
+    root: Path,
+    embedder: Embedder | None | Callable[[], Embedder | None],
+    memory_dir: Path | None = None,
 ) -> TwinState | None:
-    """The twin's state from root, or None while there is no Persona Model to speak from."""
+    """The twin's state from root, or None while there is no Persona Model to speak from.
+    The embedding model may be given as a function that waits for it: it is needed only after
+    the messages are read, so it can go on loading meanwhile."""
     persona = load_persona(root / "analysis")
     split = load_split(root / "split")
     participants = read_participants(root / "normalized")
@@ -316,6 +321,8 @@ def load_state(
     for conversation in conversations:
         for person in conversation.participants:
             sources.setdefault(person, set()).add(conversation.source)
+    if callable(embedder):
+        embedder = embedder()
     index = MemoryIndex(
         build_memories(conversations, messages, split),
         embedder,
@@ -338,7 +345,7 @@ def load_state(
         snapshot=max((m.timestamp.replace(tzinfo=None) for m in train), default=None),
         interlocutors=[person.id for person in participants.people],
         sources={person: sorted(found) for person, found in sources.items()},
-        fingerprint=style.fingerprint(root),
+        fingerprint=style.fingerprint(root, messages),
         replies=replies,
         corrections=CorrectionStore(memory_dir / CORRECTIONS_FILE),
     )
@@ -361,6 +368,10 @@ class StateCache:
         self._loaded: dict[str, tuple[tuple, TwinState | None]] = {}
         self._preparing: set[str] = set()
 
+    def start_embedder(self) -> None:
+        """Start loading the embedding model now, in the background: it takes seconds."""
+        threading.Thread(target=self._embedder_once, daemon=True).start()
+
     def _embedder_once(self) -> Embedder | None:
         with self._embedder_lock:
             if not self._embedder_loaded:
@@ -382,6 +393,11 @@ class StateCache:
         """Whether a root's state is loaded and up to date: asking for it waits for nothing."""
         cached = self._loaded.get(str(root))
         return cached is not None and cached[0] == self._stamp(root)
+
+    def busy(self) -> bool:
+        """Whether the page is waiting for a twin to load."""
+        with self._locks_lock:
+            return bool(self._preparing)
 
     def prepare(self, root: Path, memory_dir: Path | None = None) -> bool:
         """True when the root is ready now; otherwise start loading it in the background (once)
@@ -415,7 +431,7 @@ class StateCache:
         with lock:
             cached = self._loaded.get(key)
             if cached is None or cached[0] != stamp:
-                state = load_state(root, self._embedder_once(), memory_dir)
+                state = load_state(root, self._embedder_once, memory_dir)
                 self._loaded[key] = (stamp, state)
             return self._loaded[key][1]
 
