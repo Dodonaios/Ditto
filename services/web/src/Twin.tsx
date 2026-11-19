@@ -448,7 +448,7 @@ export function Twin({ info, portrait, mask }: { info: TwinInfo; portrait: strin
   return (
     <>
       {!info.can_answer && needsLlm && <p className="notice">{REASONS.no_llm_key}</p>}
-      <div className="twin">
+      <div className="twin-page">
         <section className="card chat">
           <div className="chat-head">
             {portrait ? (

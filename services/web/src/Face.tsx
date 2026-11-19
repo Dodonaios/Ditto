@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { type FaceInfo, getJson } from "./api";
 import { createDitto, faceDepth } from "./dittoBlob";
-import { applyLook, type EyeUniforms, eyeMotion, eyeUniforms, findEyes, withEyes } from "./faceEyes";
+import { applyLook, type EyeUniforms, eyeMotion, eyeUniforms, findEyes, followPointer, withEyes } from "./faceEyes";
 import { FACE_TRIANGLES } from "./faceMesh";
 import { FACE_OVAL } from "./faceParts";
 import { pixelRatio, startLoop } from "./renderLoop";
@@ -22,6 +22,16 @@ const smoothstep = (a: number, b: number, x: number) => {
 // A slow drift that never repeats: two waves whose lengths do not divide each other.
 const sway = (t: number, amount: number, f1: number, f2: number, phase: number) =>
   amount * (0.62 * Math.sin(t * f1 + phase) + 0.38 * Math.sin(t * f2 + phase * 1.7));
+
+// Whether the eyes follow the cursor: a switch on the face, off at first, kept in this browser.
+const FOLLOW_KEY = "ditto.faceFollowsCursor";
+function savedFollow(): boolean {
+  try {
+    return window.localStorage.getItem(FOLLOW_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
 
 // How the twin appears: Ditto wobbles, then transforms into the face (see dittoBlob.ts).
 type Phase = "ditto" | "transform" | "face";
@@ -294,6 +304,10 @@ export function Face() {
   const [face, setFace] = useState<FaceInfo | null>(null);
   const [phase, setPhase] = useState<Phase>("ditto");
   const holder = useRef<HTMLDivElement>(null);
+  const [follow, setFollow] = useState(savedFollow);
+  // Read on every frame: switching it on or off does not rebuild the scene.
+  const following = useRef(follow);
+  following.current = follow;
   // When the face started to grow out of Ditto; null while Ditto is still itself.
   const morphStart = useRef<number | null>(null);
 
@@ -342,6 +356,7 @@ export function Face() {
     texture.colorSpace = THREE.SRGBColorSpace;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const motion = eyeMotion();
+    const pointer = followPointer(element);
     let stage: ReturnType<typeof createHead> | null = null;
     let stop = () => {};
 
@@ -355,7 +370,8 @@ export function Face() {
         const t = (now - start) / 1000;
         // The eyes live once the face is there. With reduced motion the head keeps still, but
         // the eyes still glance and blink: small, and what makes a face look alive.
-        const eye = shown.live() ? motion.update(t) : { x: 0, y: 0, blink: 0 };
+        const look = following.current ? pointer.look() : null;
+        const eye = shown.live() ? motion.update(t, look) : { x: 0, y: 0, blink: 0 };
         applyLook(eyes, eye.x, eye.y, eye.blink);
         shown.update(t, still);
         renderer.render(shown.scene, shown.camera);
@@ -370,6 +386,7 @@ export function Face() {
     return () => {
       gone = true;
       stop();
+      pointer.stop();
       stage?.dispose();
       eyes.eyeMap.value.dispose();
       texture.dispose();
@@ -383,6 +400,25 @@ export function Face() {
     <div className="face" onClick={() => phase === "face" && play()} title="Πάτα για να το ξαναδείς">
       <div className="face-canvas" ref={holder} />
       <span className="face-badge">AI twin</span>
+      <button
+        type="button"
+        className="face-follow"
+        aria-pressed={follow}
+        title="Τα μάτια ακολουθούν τον κέρσορα"
+        onClick={(event) => {
+          event.stopPropagation();
+          const next = !follow;
+          setFollow(next);
+          try {
+            window.localStorage.setItem(FOLLOW_KEY, next ? "on" : "off");
+          } catch {
+            // Not kept: this browser stores nothing for the page.
+          }
+        }}
+      >
+        <span className="face-follow-switch" aria-hidden="true" />
+        Κέρσορας
+      </button>
     </div>
   );
 }

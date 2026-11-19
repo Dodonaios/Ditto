@@ -737,7 +737,7 @@ details.evidence[open] > summary::before {
 
 /* --- Step 3: the twin ------------------------------------------------------- */
 
-.twin {
+.twin-page {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 16px;
@@ -745,7 +745,7 @@ details.evidence[open] > summary::before {
 }
 
 @media (max-width: 860px) {
-  .twin {
+  .twin-page {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1016,6 +1016,69 @@ details.evidence[open] > summary::before {
   background: rgba(21, 21, 27, 0.6);
   color: var(--violet-text);
   border: 1px solid var(--border-strong);
+}
+
+/* On the face: whether the eyes follow the cursor. */
+.face-follow {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(21, 21, 27, 0.6);
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.face-follow:hover,
+.face-follow[aria-pressed="true"] {
+  color: var(--text-soft);
+}
+
+.face-follow:focus-visible {
+  outline: 2px solid var(--violet-text);
+  outline-offset: 1px;
+}
+
+.face-follow-switch {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-strong);
+  transition: background 0.2s ease;
+}
+
+.face-follow-switch::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.face-follow[aria-pressed="true"] .face-follow-switch {
+  background: var(--violet);
+  border-color: var(--violet);
+}
+
+.face-follow[aria-pressed="true"] .face-follow-switch::after {
+  transform: translateX(10px);
+  background: #fff;
 }
 
 .why {
@@ -1903,6 +1966,14 @@ html:not([data-ready]) .page > .hero {
 .profile-card:hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
+}
+
+.profile-card {
+  cursor: pointer;
+}
+
+.profile-card .card-ask {
+  cursor: default;
 }
 
 .profile-card.demo {
@@ -2825,20 +2896,88 @@ form.profile-card.new {
   }
 }
 
-.compare-side.twin {
+/* Each side is a window of its own: who speaks, then what was asked and the answer, as in
+   a chat. (Not the class "twin": that is the chat page's two-column grid.) */
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.compare-side.is-twin {
   border-color: rgba(233, 220, 195, 0.5);
 }
 
-.compare-line {
-  margin: 0 0 6px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: var(--surface-soft);
-  width: fit-content;
-  max-width: 100%;
+.compare-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
 }
 
-.compare-side.twin .compare-line {
+.compare-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.compare-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.compare-kind {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.compare-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  min-height: 110px;
+}
+
+.compare-asked {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0 0 8px;
+  padding: 7px 12px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--surface-soft);
+}
+
+.compare-asked span {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.compare-line {
+  align-self: flex-start;
+  max-width: 85%;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--surface-soft);
+}
+
+.compare-side.is-twin .compare-line {
   background: var(--violet-soft);
   color: var(--violet-text);
 }

@@ -26,7 +26,15 @@ function Card({
   // The open twin's face carries over to its page (see "twin-face" in styles.css).
   const face = active ? { viewTransitionName: "twin-face" } : {};
   return (
-    <article className={`profile-card ${demo ? "demo" : ""} ${active ? "active" : ""}`}>
+    <article
+      className={`profile-card ${demo ? "demo" : ""} ${active ? "active" : ""}`}
+      // The whole card opens the twin at what it learned (or where its build stands). Its
+      // buttons and the question before a deletion keep their own clicks.
+      onClick={(event) => {
+        if (asking || (event.target as HTMLElement).closest("button, .card-ask")) return;
+        onOpen(ready ? "persona" : undefined);
+      }}
+    >
       {card.deletable && !asking && (
         <button className="card-x" onClick={() => setAsking(true)} aria-label={`Διαγραφή του ${profileName(card)}`}>
           ✕
