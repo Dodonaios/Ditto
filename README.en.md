@@ -118,15 +118,15 @@ Only replies with words count: a bare photo or a sticker is not compared. From t
 | | Twin | Baseline |
 |---|---|---|
 | Same script | 1.00 | 1.00 |
-| Number of messages (bursts) | **0.87** | 0.58 |
-| Length | 0.59 | 0.56 |
-| Capitals and punctuation | 0.99 | 0.96 |
-| Shared words | 0.23 | 0.23 |
-| Judge: style (1–5) | **3.6** | 2.8 |
-| Judge: meaning (1–5) | 2.3 | 2.5 |
-| Judge: preferred | 7 | 9 |
+| Number of messages (bursts) | **0.85** | 0.68 |
+| Length | 0.64 | 0.61 |
+| Capitals and punctuation | **0.97** | 0.90 |
+| Same words | 0.20 | 0.20 |
+| Judge: style (1–5) | **3.7** | 3.1 |
+| Judge: meaning (1–5) | 2.1 | 2.4 |
+| Judge: preferred (3 ties) | 7 | 6 |
 
-The twin clearly writes more like Aris: in bursts, in lower case, without emoji. In what it says it does no better than the baseline. With 16 cases, the judge's differences show a direction, not proof.
+The twin clearly writes more like Aris: in bursts, in lower case, without emoji. In what it says it does no better than the baseline. With 16 cases, the judge's differences show a direction, not proof: an earlier run on the same replies gave 9–4.
 
 **Results for Maria** (31 replies): the judge preferred the twin 18 times, the baseline 9 (4 ties). On capitals and punctuation the twin scores 0.98, the baseline 0.83.
 

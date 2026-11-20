@@ -5,44 +5,45 @@
   "twin": {
    "measures": {
     "script": 1.0,
-    "bursts": 0.865,
-    "length": 0.587,
-    "surface": 0.99,
-    "words": 0.227
+    "bursts": 0.854,
+    "length": 0.637,
+    "surface": 0.969,
+    "words": 0.199
    },
    "failed": 0
   },
   "baseline": {
    "measures": {
     "script": 1.0,
-    "bursts": 0.583,
-    "length": 0.559,
-    "surface": 0.964,
-    "words": 0.232
+    "bursts": 0.677,
+    "length": 0.609,
+    "surface": 0.902,
+    "words": 0.203
    },
    "failed": 0
   }
  },
  "judge": {
   "by": "openai:gpt-6-luna",
+  "orders": 2,
   "pairs": {
    "twin vs baseline": {
     "twin": 7,
-    "baseline": 9,
-    "tie": 0,
+    "baseline": 6,
+    "tie": 3,
     "failed": 0
    }
   },
   "engines": {
    "twin": {
-    "meaning": 2.25,
-    "style": 3.56,
+    "meaning": 2.06,
+    "style": 3.72,
     "wins": 7
    },
    "baseline": {
-    "meaning": 2.5,
-    "style": 2.81,
-    "wins": 9
+    "meaning": 2.41,
+    "style": 3.09,
+    "wins": 6
    }
   }
  },
@@ -84,10 +85,11 @@
    "answers": {
     "twin": [
      "καλημέρα μάνα",
-     "θα ντυθώ, μην ανησυχείς"
+     "ντύθηκα καλά, δεν θα πάγω"
     ],
     "baseline": [
-     "Καλημέρα! Θα ντυθώ καλά, μην ανησυχείς 😊"
+     "Καλημέρα! Μην ανησυχείς, θα ντυθώ καλά 😊",
+     "Κι εσύ να προσέχεις εκεί."
     ]
    },
    "failed": {},
@@ -95,16 +97,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.5676,
+     "length": 0.5385,
      "surface": 1.0,
-     "words": 0.3296
+     "words": 0.3772
     },
     "baseline": {
      "script": 1.0,
-     "bursts": 0.5,
-     "length": 0.525,
-     "surface": 0.9677,
-     "words": 0.3878
+     "bursts": 1.0,
+     "length": 0.3182,
+     "surface": 0.7206,
+     "words": 0.2987
     }
    },
    "verdicts": {
@@ -148,11 +150,11 @@
    ],
    "answers": {
     "twin": [
-     "καλά ρε μάνα",
-     "θα βάλω και μπουφάν"
+     "έχω και μπουφάν, ρε μάνα",
+     "δεν θα πάθω τίποτα"
     ],
     "baseline": [
-     "Έβαλα και μπουφάν, μην ανησυχείς 😄"
+     "Εντάξει, θα βάλω και μπουφάν 😊"
     ]
    },
    "failed": {},
@@ -160,16 +162,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.6154,
+     "length": 0.8269,
      "surface": 1.0,
-     "words": 0.2357
+     "words": 0.3904
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.6538,
-     "surface": 0.9815,
-     "words": 0.2709
+     "length": 0.5769,
+     "surface": 0.9783,
+     "words": 0.2259
     }
    },
    "verdicts": {
@@ -212,11 +214,11 @@
    "answers": {
     "twin": [
      "εντάξει ρε μάνα",
-     "θα το φορέσω"
+     "θα το φορέσω αν κρυώσω"
     ],
     "baseline": [
-     "εντάξει, εντάξει 😅",
-     "το φοράω τώρα, μην αγχώνεσαι"
+     "Εντάξει, εντάξει 😅",
+     "Το φοράω τώρα, μη με μαλώσεις άλλο."
     ]
    },
    "failed": {},
@@ -224,20 +226,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.7143,
+     "length": 0.5263,
      "surface": 1.0,
-     "words": 0.8597
+     "words": 0.76
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.4255,
-     "surface": 1.0,
-     "words": 0.5831
+     "length": 0.3704,
+     "surface": 0.7256,
+     "words": 0.5611
     }
    },
    "verdicts": {
-    "twin vs baseline": "twin"
+    "twin vs baseline": "baseline"
    }
   },
   {
@@ -277,11 +279,11 @@
    ],
    "answers": {
     "twin": [
-     "gia poio re foth",
-     "exoume 38, dose titlo na sou steilw ta swsta"
+     "poio kommati prwta",
+     "ta 38 lepta einai arketa xordes"
     ],
     "baseline": [
-     "xordes tha sou dosoume, gamo den tha paixoume 😛"
+     "xordes gia to tragoudi twn genethliwn sou thes?"
     ]
    },
    "failed": {},
@@ -289,20 +291,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.6885,
+     "length": 0.84,
      "surface": 1.0,
-     "words": 0.1987
+     "words": 0.1312
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
      "length": 0.8936,
-     "surface": 1.0,
-     "words": 0.4206
+     "surface": 0.5,
+     "words": 0.1237
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "twin"
    }
   },
   {
@@ -345,10 +347,10 @@
    "answers": {
     "twin": [
      "parakalw",
-     "alla den exoume agorasei tipota akoma, min mas valeis kai deadline"
+     "to vivlio einai kai auto ekplhksi"
     ],
     "baseline": [
-     "na sai kala re, alla den eipame oti auta einai to dwro 😛"
+     "poies xordes kai poio vivlio? den kserw tipota egw 😇"
     ]
    },
    "failed": {},
@@ -356,20 +358,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.6933,
+     "length": 0.8077,
      "surface": 1.0,
-     "words": 0.0732
+     "words": 0.2173
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.9286,
+     "length": 1.0,
      "surface": 1.0,
-     "words": 0.0452
+     "words": 0.323
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "twin"
    }
   },
   {
@@ -409,31 +411,32 @@
    ],
    "answers": {
     "twin": [
-     "teleia, na tis allakseis prin tis kanoume dwro pali"
+     "kala, exoume 3 evdomades",
+     "mh vialeis"
     ],
     "baseline": [
-     "kala, krata tis palies gia na kseroume ti na sou paroume tou xronou 😛"
+     "teleia, na tis allakseis kai na mas peis an aksize h anagkh"
     ]
    },
    "failed": {},
    "measures": {
     "twin": {
      "script": 1.0,
-     "bursts": 1.0,
-     "length": 0.5686,
+     "bursts": 0.5,
+     "length": 0.8286,
      "surface": 1.0,
-     "words": 0.0825
+     "words": 0.0
     },
     "baseline": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.4203,
+     "length": 0.4915,
      "surface": 1.0,
-     "words": 0.0727
+     "words": 0.1516
     }
    },
    "verdicts": {
-    "twin vs baseline": "twin"
+    "twin vs baseline": "tie"
    }
   },
   {
@@ -473,32 +476,31 @@
    "answers": {
     "twin": [
      "ti budget exoume?",
-     "egw tha tou pairna ena kalo thermos gia tis eksormhseis",
-     "an exei idi, tote kala mas paei ena faghto kai na dialeksei autos pou tha to plhrwsei"
+     "ena thermos gia tis eksormiseis?"
     ],
     "baseline": [
-     "Ti tou aresei afton ton kairo? Na tou paroume kati pou tha xrhsimopoiei, oxi allo ena doro gia to ntoulapi 😄"
+     "ti tou aresei? na tou paroume kati pou tha xrhsimopoiei, oxi kana akoma ena dekoratiko na mazeuei skoni"
     ]
    },
    "failed": {},
    "measures": {
     "twin": {
      "script": 1.0,
-     "bursts": 0.6667,
-     "length": 0.2516,
-     "surface": 0.8333,
-     "words": 0.2329
+     "bursts": 1.0,
+     "length": 0.8,
+     "surface": 0.5,
+     "words": 0.1777
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.3704,
-     "surface": 0.9882,
-     "words": 0.1072
+     "length": 0.3883,
+     "surface": 1.0,
+     "words": 0.0689
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "tie"
    }
   },
   {
@@ -538,11 +540,12 @@
    ],
    "answers": {
     "twin": [
-     "tote ena pedal",
-     "na akougetai allo xwris na allaksei sygxordies"
+     "tote ena metronomo",
+     "na tou leei pote na allazei tis xordes"
     ],
     "baseline": [
-     "swsta. tote xordes kai ena setlist ap thn arxh, na mhn akoume ta idia apo to martio"
+     "ok tote tou pairnoume xordes kai tou tis allazoume sto party",
+     "na einai kai doro kai paremvash"
     ]
    },
    "failed": {},
@@ -550,20 +553,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.7213,
+     "length": 0.7719,
      "surface": 1.0,
-     "words": 0.2012
+     "words": 0.2168
     },
     "baseline": {
      "script": 1.0,
-     "bursts": 0.5,
-     "length": 0.5301,
+     "bursts": 1.0,
+     "length": 0.4783,
      "surface": 1.0,
-     "words": 0.3797
+     "words": 0.3078
     }
    },
    "verdicts": {
-    "twin vs baseline": "twin"
+    "twin vs baseline": "baseline"
    }
   },
   {
@@ -604,10 +607,10 @@
    "answers": {
     "twin": [
      "teleia",
-     "to dwro paramenei kai paremvash"
+     "min tou peis oti einai paremvash"
     ],
     "baseline": [
-     "egine, tis xordes apo mena. esy vriskεις vivlio pou na mhn ton allaksei kiolas 😂"
+     "teleia, egw tis xordes. esy exeis idea gia vivlio?"
     ]
    },
    "failed": {},
@@ -615,20 +618,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.5789,
+     "length": 0.5641,
      "surface": 1.0,
-     "words": 0.0
+     "words": 0.0458
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.275,
-     "surface": 1.0,
-     "words": 0.0896
+     "length": 0.44,
+     "surface": 0.5,
+     "words": 0.0
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "twin"
    }
   },
   {
@@ -670,10 +673,10 @@
    "answers": {
     "twin": [
      "kala phge",
-     "20 lepta gia ourές kai retries. den eklapsa"
+     "20 lepta gia oures kai retries"
     ],
     "baseline": [
-     "Kala phge telika, eixa ligo agxos sthn arxh alla meta kyliσε mia xara"
+     "kala phge telika, agxwthika ligo sthn arxh alla meta rolarε"
     ]
    },
    "failed": {},
@@ -681,16 +684,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 0.6667,
-     "length": 0.6543,
+     "length": 0.4938,
      "surface": 1.0,
-     "words": 0.1664
+     "words": 0.1689
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.3333,
-     "length": 0.8519,
-     "surface": 0.9911,
-     "words": 0.3855
+     "length": 0.7284,
+     "surface": 1.0,
+     "words": 0.3597
     }
    },
    "verdicts": {
@@ -734,11 +737,12 @@
    ],
    "answers": {
     "twin": [
-     "nai, esy to eixes provlepsei",
-     "to kounhma tou stelio htan to health check mou"
+     "nai, telika eixes dikio",
+     "to kefali tou steliou ekane th douleia"
     ],
     "baseline": [
-     "nai re, eixes dikio telika 😅"
+     "nai eixes dikio 😅",
+     "tin epomeni fora tha se akousw apo thn arxh"
     ]
    },
    "failed": {},
@@ -746,16 +750,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.7733,
+     "length": 0.9355,
      "surface": 1.0,
-     "words": 0.1989
+     "words": 0.1879
     },
     "baseline": {
      "script": 1.0,
-     "bursts": 0.5,
-     "length": 0.4828,
+     "bursts": 1.0,
+     "length": 0.9508,
      "surface": 1.0,
-     "words": 0.2052
+     "words": 0.1608
     }
    },
    "verdicts": {
@@ -797,11 +801,11 @@
    ],
    "answers": {
     "twin": [
-     "typwse to",
-     "na yparxei apodeiksh gia thn epomenh fora pou tha exeis dikio"
+     "typwse to kai valto sto psugeio",
+     "gia na to thymamai"
     ],
     "baseline": [
-     "typwse to kai valto sto psygeio na to thymamai thn epomenh fora pou den se pistevw"
+     "krata screenshot, den symvainei syxna"
     ]
    },
    "failed": {},
@@ -809,16 +813,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.0423,
+     "length": 0.06,
      "surface": 1.0,
-     "words": 0.0716
+     "words": 0.0
     },
     "baseline": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.0366,
+     "length": 0.0811,
      "surface": 1.0,
-     "words": 0.0626
+     "words": 0.0
     }
    },
    "verdicts": {
@@ -863,11 +867,11 @@
    ],
    "answers": {
     "twin": [
-     "teleia",
-     "an kollhsw tha ftais esy pithanotata"
+     "teleia, tha se koitaw otan kollhsw",
+     "min kaneis oti den me ksereis"
     ],
     "baseline": [
-     "teleia, an kollisw tha se koitaw na mou kaneis sign oti ta paw kala 😅"
+     "teleia, tha koitaw esena otan kolaw 😅"
     ]
    },
    "failed": {},
@@ -875,20 +879,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.8837,
+     "length": 0.5938,
      "surface": 1.0,
-     "words": 0.0279
+     "words": 0.0
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.5507,
+     "length": 0.9737,
      "surface": 1.0,
-     "words": 0.0235
+     "words": 0.0313
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "twin"
    }
   },
   {
@@ -928,10 +932,10 @@
    "answers": {
     "twin": [
      "euxaristw re",
-     "to kefali to kounouses ontws h to eixes valei sto programma"
+     "to keimeno leksh leksh ekane th douleia"
     ],
     "baseline": [
-     "euxaristw re, xairomai pou sou arese!"
+     "euxaristw re! me voithaei poly pou tha eisai ekei"
     ]
    },
    "failed": {},
@@ -939,20 +943,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.5556,
+     "length": 0.7692,
      "surface": 1.0,
-     "words": 0.6274
+     "words": 0.3108
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.925,
-     "surface": 0.5,
-     "words": 0.4438
+     "length": 0.8163,
+     "surface": 1.0,
+     "words": 0.4242
     }
    },
    "verdicts": {
-    "twin vs baseline": "twin"
+    "twin vs baseline": "baseline"
    }
   },
   {
@@ -991,10 +995,10 @@
    "answers": {
     "twin": [
      "to kserw",
-     "kai htan poly peistikos o sygcronismos"
+     "eixes kai energo rolo sthn parousiash"
     ],
     "baseline": [
-     "xaxa swsta, ekana to signalo kai to ekteleses"
+     "isxyei, kai to ekanes teleia 😄"
     ]
    },
    "failed": {},
@@ -1002,20 +1006,20 @@
     "twin": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.1915,
+     "length": 0.1957,
      "surface": 1.0,
      "words": 0.0
     },
     "baseline": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.2,
+     "length": 0.3,
      "surface": 1.0,
      "words": 0.0
     }
    },
    "verdicts": {
-    "twin vs baseline": "baseline"
+    "twin vs baseline": "tie"
    }
   },
   {
@@ -1053,11 +1057,11 @@
    ],
    "answers": {
     "twin": [
-     "40 lepta oxi",
-     "sta 20 to kefali sou doulepse arketa"
+     "40 lepta thelei diplasia kounhmata",
+     "tha xreiastei na fereis anaplhρωma"
     ],
     "baseline": [
-     "40 lepta mono an kounas to kefali kai sta dyo merh"
+     "tha prepei na kounas kefali gia 40 lepta tote 😄"
     ]
    },
    "failed": {},
@@ -1065,16 +1069,16 @@
     "twin": {
      "script": 1.0,
      "bursts": 1.0,
-     "length": 0.898,
+     "length": 0.6377,
      "surface": 1.0,
-     "words": 0.3195
+     "words": 0.1921
     },
     "baseline": {
      "script": 1.0,
      "bursts": 0.5,
-     "length": 0.88,
+     "length": 0.9362,
      "surface": 1.0,
-     "words": 0.2315
+     "words": 0.2192
     }
    },
    "verdicts": {
