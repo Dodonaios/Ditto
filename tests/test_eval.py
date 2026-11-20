@@ -586,3 +586,22 @@ def test_the_judge_gives_the_same_verdicts_in_parallel(root):
     one = judge.run([dict(row) for row in rows], ["a", "b"], FakeLLM(), workers=1)
     many = judge.run([dict(row) for row in rows], ["a", "b"], FakeLLM(), workers=4)
     assert one == many
+
+
+def test_a_lora_answers_only_for_the_twin_it_was_trained_for(monkeypatch):
+    monkeypatch.delenv("DITTO_DATA_ROOT", raising=False)
+    monkeypatch.setenv("TWIN_MODEL_ENDPOINT", "http://gpu:8001/v1/")
+    monkeypatch.delenv("DITTO_OWN_IS_FOLDER", raising=False)
+    monkeypatch.delenv("TWIN_MODEL_PROFILE", raising=False)
+    assert lora_engine.serves() == "demo"  # trained on the synthetic persona by default
+    assert lora_engine.endpoint("demo") == "http://gpu:8001/v1"
+    assert lora_engine.endpoint("twin-abc123") is None  # another person: never this LoRA
+
+    monkeypatch.setenv("TWIN_MODEL_PROFILE", "twin-abc123")
+    assert lora_engine.endpoint("twin-abc123") == "http://gpu:8001/v1"
+    assert lora_engine.endpoint("demo") is None
+
+    monkeypatch.delenv("TWIN_MODEL_PROFILE")
+    monkeypatch.setenv("DITTO_OWN_IS_FOLDER", "yes")
+    monkeypatch.setenv("SUBJECT_ID", "maria")
+    assert lora_engine.serves() == "maria"

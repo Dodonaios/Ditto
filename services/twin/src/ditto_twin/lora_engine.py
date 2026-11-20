@@ -13,6 +13,7 @@ import os
 import urllib.error
 import urllib.request
 
+from ditto_schema import workspace
 from ditto_schema.protocol import chat_messages, split_turn
 
 from .engine import HISTORY_TURNS, MAX_MESSAGES, ChatRequest, TwinState
@@ -25,9 +26,25 @@ class LoraError(RuntimeError):
     """The model server did not give a usable answer."""
 
 
-def endpoint() -> str | None:
-    """The model server's base URL (ending in /v1), or None if none is configured."""
-    return os.environ.get("TWIN_MODEL_ENDPOINT", "").strip().rstrip("/") or None
+def serves() -> str:
+    """Which twin the model server's LoRA was trained for: TWIN_MODEL_PROFILE, or else the one
+    the training reads by default (your first twin with a DATA_DIR, the synthetic one without)."""
+    explicit = os.environ.get("TWIN_MODEL_PROFILE", "").strip()
+    if explicit:
+        return explicit
+    if os.environ.get("DITTO_OWN_IS_FOLDER"):
+        return os.environ.get("SUBJECT_ID", "").strip() or "subject_01"
+    return workspace.DEMO
+
+
+def endpoint(profile: str | None = None) -> str | None:
+    """The model server's base URL (ending in /v1), or None if none is configured, or if its
+    LoRA belongs to another twin than the one shown (or named): one person's LoRA must never
+    answer as another."""
+    base = os.environ.get("TWIN_MODEL_ENDPOINT", "").strip().rstrip("/") or None
+    if base is None or os.environ.get("DITTO_DATA_ROOT"):
+        return base  # one fixed root (tests, the command line): the model was trained on it
+    return base if (profile or workspace.active()) == serves() else None
 
 
 def build_messages(state: TwinState, request: ChatRequest) -> list[dict[str, str]]:

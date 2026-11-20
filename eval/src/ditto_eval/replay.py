@@ -81,8 +81,28 @@ def _turns(messages: list[Message]) -> list[tuple[Turn, Message]]:
     return grouped
 
 
+# The cases found so far, per data root, while its data stays the same: the estimate is asked
+# for again each time an option changes on the page, and reading tens of thousands of
+# messages takes seconds.
+_cases: dict[str, tuple[tuple, list[Case]]] = {}
+
+
 def build_cases(root: Path) -> list[Case]:
     """Every held-out turn of the subject that answers someone, with what came before it."""
+    files = [
+        root / "normalized" / "messages.jsonl",
+        root / "normalized" / "conversations.jsonl",
+        root / "split" / "split.json",
+    ]
+    stamp = tuple(f.stat().st_mtime_ns if f.is_file() else None for f in files)
+    cached = _cases.get(str(root))
+    if cached is None or cached[0] != stamp:
+        cached = (stamp, _build_cases(root))
+        _cases[str(root)] = cached
+    return list(cached[1])
+
+
+def _build_cases(root: Path) -> list[Case]:
     split = load_split(root / "split")
     if split is None:
         return []  # no replies were kept aside: nothing to test against

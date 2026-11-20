@@ -98,7 +98,7 @@ The twin has two engines: a large **LLM** through an API (OpenAI or Anthropic) w
 1. Exports become messages in a common schema, with the same id for each person across all sources.
 2. The last 10% of every dialog is set aside for the test. No other step sees it.
 3. An LLM reads the rest and writes the Persona Model. Anything that does not point at real messages is rejected, so the twin does not learn stereotypes.
-4. The style is also measured in numbers, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals.
+4. The style is also measured in numbers, for each person they write to: words per message, messages in a row, emoji, greeklish, capitals. With each reply the twin also gets a short note: write in the script of your own last message in the conversation, and at about the length you write to this person.
 5. The messages become memory with hybrid search, which also matches «τηλέφωνα» with "thlefwna". The person's past replies are kept as examples of tone.
 6. The dialogs become training data for the LoRA. Corrections ("I wouldn't say it like that") go into the prompt, not into training.
 
@@ -127,6 +127,14 @@ Only replies with words count: a bare photo or a sticker is not compared. From t
 | Judge: preferred | 7 | 9 |
 
 The twin clearly writes more like Aris: in bursts, in lower case, without emoji. In what it says it does no better than the baseline. With 16 cases, the judge's differences show a direction, not proof.
+
+**On a real twin** (33,078 messages, with consent; aggregate numbers only):
+
+- Over 462 replies, the judge preferred the twin 241 times and the baseline 124 (97 ties). The chance of that happening by luck is about 1 in a billion.
+- On 150 of them, with the per-reply guidance on script and length:
+  - the right script (Greek or greeklish) 81%, up from 63%, against the baseline's 58%;
+  - the judge preferred the twin 78 times, the baseline 42.
+- In meaning they tie: neither knows the facts behind a reply.
 
 ## Privacy
 

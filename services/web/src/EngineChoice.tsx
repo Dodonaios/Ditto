@@ -71,8 +71,14 @@ function TrainingSteps(props: Props) {
         Το <code>http://localhost:8001/health</code> πρέπει να δείχνει <code>"lora": true</code>.
       </li>
       <li>
-        Γράψε στο <code>.env</code> <code>TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1</code> και ξανασήκωσε το
-        project:
+        Γράψε στο <code>.env</code> <code>TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1</code>
+        {subject && (
+          <>
+            {" "}
+            και <code>TWIN_MODEL_PROFILE={subject}</code> (για να απαντά με αυτό μόνο αυτό το twin)
+          </>
+        )}{" "}
+        και ξανασήκωσε το project:
         <Command text="docker compose up -d" />
         Το chat αποκτά διακόπτη LLM / LoRA / LoRA + LLM.
       </li>

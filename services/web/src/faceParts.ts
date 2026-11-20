@@ -17,5 +17,3 @@ export const IRISES = [
   { centre: 468, edge: [469, 470, 471, 472] },
   { centre: 473, edge: [474, 475, 476, 477] },
 ];
-
-export const CHIN = 152;

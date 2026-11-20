@@ -38,6 +38,8 @@ services:
       # Η δεύτερη μηχανή: ο server που σερβίρει το Krikri με το LoRA (βλ. lora-server).
       TWIN_MODEL_ENDPOINT: ${TWIN_MODEL_ENDPOINT:-}
       TWIN_MODEL_API_KEY: ${TWIN_MODEL_API_KEY:-}
+      # Για ποιο twin εκπαιδεύτηκε το LoRA του server: μόνο αυτό απαντά με αυτό.
+      TWIN_MODEL_PROFILE: ${TWIN_MODEL_PROFILE:-}
       # Τι ξόδεψε πραγματικά το LLM: μόνο tokens ανά κλήση, ποτέ περιεχόμενο.
       DITTO_LEDGER: /ledger
       DITTO_SERVICE: twin

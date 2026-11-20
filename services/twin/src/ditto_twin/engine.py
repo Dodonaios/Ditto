@@ -28,6 +28,7 @@ from ditto_schema.persona import SNAPSHOT_FILE, PersonaModel, load_persona
 
 from . import examples, style
 from .corrections import CORRECTIONS_FILE, CorrectionStore
+from .greeklish import is_latin_script
 from .memory import Embedder, Memory, MemoryIndex, build_memories
 
 MAX_MESSAGES = 8
@@ -472,6 +473,40 @@ def corrections_for(state: TwinState, request: ChatRequest) -> list[Memory]:
     return state.corrections.select(query, request.interlocutor)
 
 
+def turn_guidance(state: TwinState, request: ChatRequest) -> str:
+    """For this one reply: which script to write in, and how long to be. Measured on the test
+    of a twin with 33,078 messages: the script of the person's own last message in the
+    conversation was right 80% of the time, the twin left to itself 69%; and half of its
+    answers were more than 1.5 times as long as the real ones. TWIN_GUIDANCE=off leaves it
+    out, to measure what it adds."""
+    if request.mode != "chat" or os.environ.get("TWIN_GUIDANCE", "").strip().lower() in OFF:
+        return ""
+    lines = []
+    mine = [t.text for t in request.history if t.role == "twin"]
+    mine = [text for text in mine if any(c.isalpha() for c in text)]
+    if mine:
+        if is_latin_script(mine[-1]):
+            lines.append(
+                "Write it in Greek with Latin letters (greeklish), as your last message here was."
+            )
+        else:
+            lines.append("Write it in Greek letters, as your last message here was.")
+    found = state.fingerprint or {}
+    row = next(
+        (r for r in found.get("people") or [] if r.get("id") == request.interlocutor), None
+    ) or found.get("overall")
+    if row:
+        words, burst = row["words"], max(1.0, row["burst"])
+        lines.append(
+            f"Be as short as you really are here: about {words:g} words a message, "
+            f"{burst:.0f} message{'s' if round(burst) > 1 else ''}, about "
+            f"{max(2, round(words * burst))} words in all. When unsure, shorter."
+        )
+    if not lines:
+        return ""
+    return "For this reply:\n" + "\n".join(f"- {line}" for line in lines) + "\n\n"
+
+
 def build_prompt(
     state: TwinState,
     request: ChatRequest,
@@ -512,7 +547,8 @@ def build_prompt(
         + "The conversation so far:\n"
         f"{history or '(this is the first message)'}\n"
         f"{them}: {request.message}\n\n"
-        f"Answer now as {state.name}."
+        + turn_guidance(state, request)
+        + f"Answer now as {state.name}."
     )
 
 

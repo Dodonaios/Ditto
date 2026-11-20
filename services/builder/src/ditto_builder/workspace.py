@@ -98,8 +98,3 @@ def forget_profile(profile: str) -> None:
         shutil.rmtree(folder)
     if profile == workspace.subject():
         folder.mkdir(parents=True, exist_ok=True)  # the first twin is always there, empty
-
-
-def forget_own() -> None:
-    """Your first twin, emptied (what the page asked for before there were profiles)."""
-    forget_profile(workspace.subject())
