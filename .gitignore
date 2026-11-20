@@ -42,6 +42,9 @@ face_mesh.json
 !demo/examples/*/normalized/participants.json
 !demo/examples/*/split/split.json
 !demo/examples/*/eval/replay_report.json
+!demo/examples/*/face/portrait.jpg
+!demo/examples/*/face/portrait_mask.png
+!demo/examples/*/face/face_mesh.json
 
 # Έξοδοι της pipeline για το συνθετικό παράδειγμα (docker compose up χωρίς .env)
 .demo-out/

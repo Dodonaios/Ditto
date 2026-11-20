@@ -18,7 +18,7 @@ docker compose up --build
 
 Open <http://localhost:5173>. The first build takes a few minutes (it downloads a 220 MB model for the memory).
 
-Without a key you already see both twins: Persona Model, psychometric profile and fidelity results, and for Aris a face too. To talk to them, build a twin of your own or run the tests again, put an LLM key in a file named `.env` and start the project again:
+Without a key you already see both twins: Persona Model, psychometric profile, fidelity results and face. To talk to them, build a twin of your own or run the tests again, put an LLM key in a file named `.env` and start the project again:
 
 ```
 LLM_PROVIDER=openai
