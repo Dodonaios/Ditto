@@ -952,3 +952,27 @@ def test_the_evidence_shown_is_read_once_and_kept(root, monkeypatch):
     os.utime(messages, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
     assert client.get("/persona").json() == first
     assert reads == [1]
+
+
+def test_each_reply_is_told_its_script_and_length(root, monkeypatch):
+    state = engine.load_state(root, None)
+    person = state.interlocutors[0]
+    latin = engine.ChatRequest(
+        interlocutor=person,
+        history=[
+            engine.Turn(role="them", text="ti kaneis?"),
+            engine.Turn(role="twin", text="kala esy"),
+        ],
+        message="ola kala",
+    )
+    told = engine.turn_guidance(state, latin)
+    assert "greeklish" in told and "words in all" in told
+    greek = latin.model_copy(update={"history": [engine.Turn(role="twin", text="Καλά, εσύ;")]})
+    assert "Greek letters" in engine.turn_guidance(state, greek)
+    first = engine.turn_guidance(state, latin.model_copy(update={"history": []}))
+    assert "greeklish" not in first and "Greek letters" not in first and "words in all" in first
+    assert engine.turn_guidance(state, latin.model_copy(update={"mode": "decision"})) == ""
+    assert "For this reply" in engine.build_prompt(state, latin, [])
+
+    monkeypatch.setenv("TWIN_GUIDANCE", "off")
+    assert engine.turn_guidance(state, latin) == ""
