@@ -499,7 +499,7 @@ def twin(profile: str | None = None) -> dict:
         "search": "hybrid" if state.index.embedder else "words",
         "can_answer": llm is not None,
         "engine": llm.name if llm else None,
-        "lora": lora_engine.NAME if lora_engine.endpoint() else None,
+        "lora": lora_engine.NAME if lora_engine.endpoint(profile) else None,
     }
 
 

@@ -106,7 +106,7 @@ This runs on a machine with an NVIDIA card. It is sized for 8 GB of GPU memory (
 | 2. Build the dataset. For the synthetic example it prints `examples=132`. | `docker compose run --rm dataset build` |
 | 3. Train the LoRA. The first run downloads Krikri (about 16 GB). At the end it prints `train_loss`. | `docker compose --profile lora run --rm train-lora` |
 | 4. Start the model server. `http://localhost:8001/health` should show `"lora": true`. | `docker compose --profile lora up -d lora-server` |
-| 5. Set `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` in `.env` and restart the twin. | `docker compose up -d` |
+| 5. Set `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` in `.env` (and `TWIN_MODEL_PROFILE=<twin id>` for a twin made on the page) and restart the twin. Only that twin answers with the LoRA. | `docker compose up -d` |
 
 The training result is written to `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. The chat gets an LLM / LoRA / LoRA + LLM switch, with LoRA + LLM chosen by default, and the replay test also measures both new engines.
 

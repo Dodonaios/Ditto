@@ -107,7 +107,7 @@ docker compose --env-file .env.example up --build
 | 2. Φτιάξε το dataset. Για το συνθετικό παράδειγμα γράφει `examples=132`. | `docker compose run --rm dataset build` |
 | 3. Εκπαίδευσε το LoRA. Την πρώτη φορά κατεβαίνει το Krikri (περίπου 16 GB). Στο τέλος τυπώνει `train_loss`. | `docker compose --profile lora run --rm train-lora` |
 | 4. Σήκωσε τον model server. Το `http://localhost:8001/health` πρέπει να δείχνει `"lora": true`. | `docker compose --profile lora up -d lora-server` |
-| 5. Γράψε στο `.env` `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` και ξανασήκωσε το twin. | `docker compose up -d` |
+| 5. Γράψε στο `.env` `TWIN_MODEL_ENDPOINT=http://lora-server:8001/v1` (και `TWIN_MODEL_PROFILE=<id του twin>` για twin από τη σελίδα) και ξανασήκωσε το twin. Μόνο αυτό το twin απαντά με το LoRA. | `docker compose up -d` |
 
 Το αποτέλεσμα του training γράφεται στο `<DATA_DIR>/<SUBJECT_ID>/models/lora_v0/`. Το chat αποκτά διακόπτη LLM / LoRA / LoRA + LLM, με προεπιλογή το LoRA + LLM, και το replay test μετράει και τις δύο νέες μηχανές.
 
