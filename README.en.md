@@ -4,7 +4,7 @@
 
 Ditto builds a digital copy of a person (a "twin") from their own digital footprint: chats, emails, documents and notes. The twin answers, writes and decides the way that person would, in the style they use with each person they talk to, and it shows **why** it answered as it did.
 
-The repository includes an invented person, Aris, so the whole system runs without real data and without keys. Aris writes in Greek and in "greeklish" (Greek typed in Latin letters), as many Greek speakers do in chats. The interface is in Greek.
+The repository includes two invented people, Aris and Maria, so the whole system runs without real data and without keys. Aris writes in Greek and in "greeklish" (Greek typed in Latin letters), as many Greek speakers do in chats. The interface is in Greek.
 
 ## Quick start
 
@@ -18,7 +18,7 @@ docker compose up --build
 
 Open <http://localhost:5173>. The first build takes a few minutes (it downloads a 220 MB model for the memory).
 
-Without a key you already see Aris: Persona Model, psychometric profile, fidelity results and face. To talk to him, build a twin of your own or run the tests again, put an LLM key in a file named `.env` and start the project again:
+Without a key you already see both twins: Persona Model, psychometric profile and fidelity results, and for Aris a face too. To talk to them, build a twin of your own or run the tests again, put an LLM key in a file named `.env` and start the project again:
 
 ```
 LLM_PROVIDER=openai
@@ -128,6 +128,8 @@ Only replies with words count: a bare photo or a sticker is not compared. From t
 
 The twin clearly writes more like Aris: in bursts, in lower case, without emoji. In what it says it does no better than the baseline. With 16 cases, the judge's differences show a direction, not proof.
 
+**Results for Maria** (31 replies): the judge preferred the twin 18 times, the baseline 9 (4 ties). On capitals and punctuation the twin scores 0.98, the baseline 0.83.
+
 **On a real twin** (33,078 messages, with consent; aggregate numbers only):
 
 - Over 462 replies, the judge preferred the twin 241 times and the baseline 124 (97 ties). The chance of that happening by luck is about 1 in a billion.
@@ -138,7 +140,7 @@ The twin clearly writes more like Aris: in bursts, in lower case, without emoji.
 
 ## Privacy
 
-- Real data never enters the repository: it stays in a Docker volume or in a folder of your own. `.gitignore`, a script and CI check this.
+- Real data never enters the repository: it stays in a Docker volume or in a folder of your own. `.gitignore`, a script and CI check this. The repository holds only the two invented people.
 - Anyone not on the consent list is left out, and so are the conversations they write in.
 - Each container sees only the folders it needs. Logs hold counts only, never names or text.
 - In the photos, other people's faces are never written anywhere, and in the portrait they are blacked out.
@@ -152,10 +154,10 @@ On the page, press **"Νέο twin"** ("new twin"). In the Build step, drop the e
 
 For a data folder of your own, the command line and LoRA training on a GPU, see the [guide](./docs/guide.en.md).
 
-## Status (19 November 2026)
+## Status (20 November 2026)
 
 - **Verified:** `docker compose up --build` on a clean clone (also in CI, on Linux), the whole pipeline on Aris, building from the page, the comparison, the fidelity test and more than 200 automated tests.
-- **With a real LLM:** Aris's analysis and test, with `gpt-6-luna`. The results are in [`demo/persona/`](./demo/persona/).
+- **With a real LLM:** Aris's and Maria's analysis and test, with `gpt-6-luna`. The results are in [`demo/`](./demo/).
 - **On a GPU:** Aris's LoRA trained on an RTX 3060 Ti with 8 GB. It has not yet been measured in the fidelity test.
 - **On real exports:** a twin with 33,078 messages was built from the page. Its data is not in the repository.
 
