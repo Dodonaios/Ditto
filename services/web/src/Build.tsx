@@ -10,7 +10,7 @@ import { EngineChoice } from "./EngineChoice";
 type Screen = "data" | "people" | "build" | "done";
 
 type BuildInfo = {
-  mode: "demo" | "own";
+  mode: "demo" | "own" | "example";
   profile: string;
   storage: "volume" | "folder";
   can_upload: boolean;
@@ -720,6 +720,31 @@ export function Build({
 
   if (problem) return <p className="notice">Η υπηρεσία χτισίματος (builder) δεν απαντά.</p>;
   if (!info) return <p className="hint">Φόρτωση…</p>;
+  // A ready-made example twin from the repo: built already, with its Persona Model and test.
+  if (info.mode === "example") {
+    return (
+      <section className="card build-card">
+        <div className="ready">
+          <Ditto size={90} mood="idle" />
+          <div>
+            <h3>Έτοιμο παράδειγμα</h3>
+            <p className="hint" style={{ margin: 0 }}>
+              Αυτό το twin έρχεται χτισμένο με το repo, από ένα επινοημένο footprint: chats, emails, έγγραφα και
+              σημειώσεις. Δεν ξαναχτίζεται από εδώ. Δείτε τι έμαθε, μιλήστε του ή δείτε την πιστότητά του.
+            </p>
+          </div>
+        </div>
+        <div className="build-actions">
+          <button className="send" onClick={() => onFinished("persona")}>
+            Τι έμαθε
+          </button>
+          <button className="ghost" onClick={() => onFinished("twin")}>
+            Μίλα
+          </button>
+        </div>
+      </section>
+    );
+  }
   return (
     <>
       <nav className="build-nav">

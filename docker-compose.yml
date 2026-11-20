@@ -48,6 +48,8 @@ services:
       # Και οι δύο χώροι, μόνο για ανάγνωση: ο Άρης (.demo-out) και τα δικά σου δεδομένα
       # (ο φάκελος DATA_DIR, ή αλλιώς το volume own-data, πάντα εκτός repo).
       - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root:ro
+      # Τα έτοιμα παραδείγματα του repo (η Μαρία), μόνο για ανάγνωση.
+      - ./demo/examples:/examples:ro
       - ${DATA_DIR:-own-data}:/own-root:ro
       - state:/state:ro
       - ./demo/persona/eval:/precomputed-eval:ro
@@ -109,6 +111,7 @@ services:
       - ledger:/ledger
       # Ο μόνος που γράφει στα δικά σου δεδομένα: όταν ανεβάζεις exports και χτίζεις.
       - ./.demo-out/${SUBJECT_ID:-subject_01}:/demo-root
+      - ./demo/examples:/examples:ro
       - ${DATA_DIR:-own-data}:/own-root
       - state:/state
       - ./demo/persona:/demo:ro

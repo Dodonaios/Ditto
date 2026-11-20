@@ -17,8 +17,6 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 
 FORBIDDEN_DIRS = {"data", "models"}
 FORBIDDEN_NAMES = {"mind_snapshot.json", "behavior_architecture.md", "settings.local.json"}
-# The synthetic persona's Persona Model is invented, like everything in demo/: it may be tracked.
-DEMO_ANALYSIS = "demo/persona/analysis"
 # The other files the pipeline writes about a person: their messages, consent list, split,
 # profile, replay tests, corrections, memory and face. Only the synthetic persona's may be tracked.
 PERSONAL_NAMES = {
@@ -36,6 +34,8 @@ PERSONAL_NAMES = {
     "face_mesh.json",
 }
 DEMO_PERSONA = "demo/persona/"
+# The ready-made example twins (Maria): invented people too, built and shipped with the repo.
+DEMO_EXAMPLES = "demo/examples/"
 FORBIDDEN_SUFFIXES = {
     ".safetensors",
     ".gguf",
@@ -66,9 +66,10 @@ def forbidden_reason(path: str) -> str | None:
         return "inside a data/ or models/ folder"
     if p.name == ".env" or (p.name.startswith(".env.") and p.name != ".env.example"):
         return "env file (only .env.example may be tracked)"
-    if p.name in FORBIDDEN_NAMES and p.parent.as_posix() != DEMO_ANALYSIS:
+    invented = p.as_posix().startswith((DEMO_PERSONA, DEMO_EXAMPLES))
+    if p.name in FORBIDDEN_NAMES and not (invented and p.parent.name == "analysis"):
         return "personal or machine-specific file"
-    if p.name in PERSONAL_NAMES and not p.as_posix().startswith(DEMO_PERSONA):
+    if p.name in PERSONAL_NAMES and not invented:
         return "personal data the pipeline writes (only the synthetic persona's may be tracked)"
     if p.suffix.lower() in FORBIDDEN_SUFFIXES:
         return f"model or dataset file ({p.suffix})"

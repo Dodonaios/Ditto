@@ -15,7 +15,7 @@ function savedEngine(profile: string): Engine {
   }
 }
 
-type Props = { profile: string; mode: "demo" | "own"; storage: "volume" | "folder" };
+type Props = { profile: string; mode: "demo" | "own" | "example"; storage: "volume" | "folder" };
 
 // The LoRA learns from files in a folder of this computer: a twin kept inside Docker's own
 // volume has none the training container can see.

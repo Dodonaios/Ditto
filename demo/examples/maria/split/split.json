@@ -1,0 +1,182 @@
+{
+ "schema_version": "1",
+ "held_out_fraction": 0.1,
+ "conversations": {
+  "whatsapp:1df56b603184": {
+   "message_count": 79,
+   "held_out": [
+    [
+     27,
+     31
+    ],
+    [
+     74,
+     79
+    ]
+   ]
+  },
+  "whatsapp:83330eac9012": {
+   "message_count": 83,
+   "held_out": [
+    [
+     30,
+     34
+    ],
+    [
+     78,
+     83
+    ]
+   ]
+  },
+  "whatsapp:ee1de61fd7b4": {
+   "message_count": 120,
+   "held_out": [
+    [
+     47,
+     53
+    ],
+    [
+     113,
+     120
+    ]
+   ]
+  },
+  "whatsapp:894de9794a45": {
+   "message_count": 177,
+   "held_out": [
+    [
+     65,
+     73
+    ],
+    [
+     166,
+     177
+    ]
+   ]
+  },
+  "whatsapp:a3f60266b46e": {
+   "message_count": 86,
+   "held_out": [
+    [
+     26,
+     29
+    ],
+    [
+     80,
+     86
+    ]
+   ]
+  },
+  "email:9aa5d45a7f72": {
+   "message_count": 5,
+   "held_out": []
+  },
+  "email:db3b4ee1258b": {
+   "message_count": 3,
+   "held_out": []
+  },
+  "email:e331421b6340": {
+   "message_count": 2,
+   "held_out": []
+  },
+  "email:f5bc401f85b6": {
+   "message_count": 2,
+   "held_out": []
+  },
+  "email:35d3ed15541e": {
+   "message_count": 4,
+   "held_out": []
+  },
+  "email:d656040c7f0e": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "email:d206d7d8b997": {
+   "message_count": 2,
+   "held_out": []
+  },
+  "document:2fbc231a55f3": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:c6f4e4a7bc54": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:fd58e39083b5": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:3addbbf45bae": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:e90efcd7a3a1": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:9b26b01c389c": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:6f3af241251c": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:0b5f0ad2a32f": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:3ac579510193": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:53101279f562": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:3e79c828f889": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:024944ab5b57": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:158eb7907a6f": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "document:86a3dad1c2f2": {
+   "message_count": 1,
+   "held_out": []
+  },
+  "instagram:3e7010ce225d": {
+   "message_count": 18,
+   "held_out": [
+    [
+     16,
+     18
+    ]
+   ]
+  },
+  "instagram:6cd3811dce7b": {
+   "message_count": 22,
+   "held_out": [
+    [
+     19,
+     22
+    ]
+   ]
+  },
+  "instagram:18d8a3136fb8": {
+   "message_count": 10,
+   "held_out": [
+    [
+     9,
+     10
+    ]
+   ]
+  }
+ }
+}

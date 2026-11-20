@@ -976,3 +976,31 @@ def test_each_reply_is_told_its_script_and_length(root, monkeypatch):
 
     monkeypatch.setenv("TWIN_GUIDANCE", "off")
     assert engine.turn_guidance(state, latin) == ""
+
+
+def test_maria_ships_ready_with_the_repo(root, tmp_path, monkeypatch):
+    from ditto_schema import workspace
+    from ditto_twin import app as twin_app
+
+    monkeypatch.delenv("DITTO_DATA_ROOT")
+    monkeypatch.setenv("DITTO_DEMO_ROOT", str(root))
+    monkeypatch.setenv("DITTO_EXAMPLES_ROOT", str(REPO / "demo" / "examples"))
+    monkeypatch.setenv("DITTO_OWN_ROOT", str(tmp_path / "own"))
+    monkeypatch.setenv("DITTO_STATE", str(tmp_path / "state"))
+    monkeypatch.setenv("DITTO_MEMORY", str(tmp_path / "memory"))
+    monkeypatch.setenv("DITTO_REPORTS", str(tmp_path / "reports"))
+    monkeypatch.delenv("DITTO_OWN_IS_FOLDER", raising=False)
+    client = TestClient(twin_app.app)
+
+    cards = {card["id"]: card for card in client.get("/profiles").json()["profiles"]}
+    maria = cards["maria"]
+    assert maria["kind"] == "demo" and not maria["deletable"]  # an invented person, read-only
+    assert maria["messages"] > 500 and maria["findings"] and maria["fidelity"]
+    assert not workspace.is_profile_id("maria")  # never one of your own twins
+
+    workspace.set_active("maria")
+    assert client.get("/twin").json()["available"]
+    assert client.get("/persona").json()["available"]
+    assert client.get("/psychometrics").json()["available"]
+    assert client.get("/eval").json()["available"]  # its own test, not the synthetic persona's
+    assert (tmp_path / "memory" / "maria").is_dir()  # its memory is kept outside the repo

@@ -233,7 +233,14 @@ def save_people(request: PeopleRequest) -> dict:
     }
 
 
+def _example_guard() -> None:
+    """An example twin comes ready with the repo: it is shown, never built or changed here."""
+    if workspace.current().mode == workspace.EXAMPLE:
+        raise HTTPException(409, "Το παράδειγμα έρχεται έτοιμο: δεν ξαναχτίζεται από εδώ.")
+
+
 def _start(names: list[str]) -> dict:
+    _example_guard()
     space = workspace.current()
     if not jobs.start(names, space.root):
         raise HTTPException(409, "Ήδη τρέχει ένα χτίσιμο.")
@@ -353,6 +360,7 @@ def face_choose(request: ChoiceRequest) -> dict:
     picture. Kept when the twin is built again, as long as that photo is still there."""
     from ditto_face import pipeline
 
+    _example_guard()
     if jobs.status()["running"]:
         raise HTTPException(409, "Περίμενε να τελειώσει το χτίσιμο.")
     if not pipeline.choose_portrait(workspace.current().work / "face", request.number):

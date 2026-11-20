@@ -26,7 +26,7 @@ FOLDERS = ("raw", "consent", "normalized", "split", "analysis", "datasets", "fac
 
 @dataclass(frozen=True)
 class Workspace:
-    mode: str  # "demo" or "own"
+    mode: str  # "demo", "own", or "example" (read-only)
     work: Path  # the data root: everything built is written here
     demo: Path | None  # the synthetic persona in the repo (raw/, consent/), read-only
 
@@ -62,8 +62,13 @@ def own_is_folder() -> bool:
     return workspace.own_is_folder()
 
 
+EXAMPLE = "example"  # a ready-made example twin from the repo: shown, never built here
+
+
 def current() -> Workspace:
     shown = workspace.active()
+    if workspace.is_example(shown):
+        return Workspace(EXAMPLE, workspace.root(shown), None)
     if shown != workspace.DEMO:
         return Workspace(workspace.OWN, workspace.own_root(shown), None)
     demo = Path(os.environ.get("DITTO_BUILD_DEMO", "/demo"))

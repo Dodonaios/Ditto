@@ -1,0 +1,9 @@
+{
+ "photos": 6,
+ "profile_photos": 1,
+ "faces": 5,
+ "subject_faces": 5,
+ "method": "profile",
+ "portrait": true,
+ "mask": true
+}
