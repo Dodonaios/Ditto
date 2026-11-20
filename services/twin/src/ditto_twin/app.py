@@ -77,7 +77,11 @@ def twin_state():
 
 def all_profiles() -> list[str]:
     """Every twin: the synthetic persona, then your own, your first one always among them."""
-    return [workspace.DEMO, *sorted({*workspace.profiles(), workspace.subject()})]
+    return [
+        workspace.DEMO,
+        *workspace.examples(),
+        *sorted({*workspace.profiles(), workspace.subject()}),
+    ]
 
 
 def warm_up() -> None:
@@ -269,7 +273,7 @@ def _eval_report(root: Path, kind: str, profile: str | None = None) -> Path | No
     """The newest replay report of a twin: one run from the page, else one run from the
     command line, else (for the synthetic persona) the one that ships with the repo."""
     candidates = [reports_dir(profile) / REPLAY_REPORT, root / "eval" / REPLAY_REPORT]
-    if kind == workspace.DEMO:
+    if kind == workspace.DEMO and (profile or workspace.active()) == workspace.DEMO:
         precomputed = Path(os.environ.get("DITTO_PRECOMPUTED_EVAL", "/precomputed-eval"))
         candidates.append(precomputed / REPLAY_REPORT)
     return next((report for report in candidates if report.is_file()), None)

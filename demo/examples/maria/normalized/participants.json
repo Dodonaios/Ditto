@@ -1,0 +1,72 @@
+{
+ "subject": {
+  "id": "maria-karagianni",
+  "name": "Μαρία Καραγιάννη"
+ },
+ "people": [
+  {
+   "id": "despoina-riga",
+   "name": "Δέσποινα Ρήγα"
+  },
+  {
+   "id": "giorgos-karagiannis",
+   "name": "Γιώργος Καραγιάννης"
+  },
+  {
+   "id": "sofia-karagianni",
+   "name": "Σοφία Καραγιάννη"
+  },
+  {
+   "id": "nikos-drosos",
+   "name": "Νίκος Δρόσος"
+  },
+  {
+   "id": "paylos-zerbos",
+   "name": "Παύλος Ζερβός"
+  },
+  {
+   "id": "alkis-mpeis",
+   "name": "Άλκης Μπέης"
+  },
+  {
+   "id": "nefeli-stayroy",
+   "name": "Νεφέλη Σταύρου"
+  },
+  {
+   "id": "k-vlachos-nireas-logistics-example",
+   "name": "k.vlachos@nireas-logistics.example"
+  },
+  {
+   "id": "info-ring-peiraia-example",
+   "name": "info@ring-peiraia.example"
+  },
+  {
+   "id": "m-iliopoulos-mail-example",
+   "name": "m.iliopoulos@mail.example"
+  },
+  {
+   "id": "dispatch-aigaio-metafores-example",
+   "name": "dispatch@aigaio-metafores.example"
+  },
+  {
+   "id": "e-panou-nireas-logistics-example",
+   "name": "e.panou@nireas-logistics.example"
+  },
+  {
+   "id": "news-prosfores-example",
+   "name": "news@prosfores.example"
+  },
+  {
+   "id": "n-drosos-nireas-logistics-example",
+   "name": "n.drosos@nireas-logistics.example"
+  },
+  {
+   "id": "elpida-manolaki",
+   "name": "Ελπίδα Μανωλάκη"
+  },
+  {
+   "id": "thodoris-margaritis",
+   "name": "Θοδωρής Μαργαρίτης"
+  }
+ ]
+}

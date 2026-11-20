@@ -1,0 +1,28 @@
+{
+ "whatsapp": {
+  "found": 5,
+  "kept": 5,
+  "messages": 545,
+  "messages_by_subject": 266
+ },
+ "email": {
+  "found": 7,
+  "kept": 7,
+  "messages": 19,
+  "messages_by_subject": 9
+ },
+ "document": {
+  "found": 13,
+  "kept": 13,
+  "messages": 13,
+  "messages_by_subject": 13
+ },
+ "note": {},
+ "instagram": {
+  "found": 3,
+  "kept": 3,
+  "messages": 50,
+  "messages_by_subject": 28
+ },
+ "messenger": {}
+}

@@ -17,6 +17,10 @@ from pathlib import Path
 
 DEMO = "demo"
 OWN = "own"  # what the page sent before there were profiles: your first twin
+# Ready-made example twins that ship with the repo beside the synthetic persona: built, with
+# their Persona Model and test, so a clean clone shows them without a key. Invented people,
+# read-only: the page neither rebuilds nor deletes them.
+EXAMPLES = ("maria",)
 ACTIVE_FILE = "active"
 PROFILE_FILE = "profile.json"
 
@@ -36,12 +40,26 @@ def subject() -> str:
 
 def is_profile_id(value: str) -> bool:
     """True for a valid id of a twin of the person's own (not the synthetic persona)."""
-    return bool(_PROFILE_ID.match(value)) and value not in (DEMO, OWN)
+    return bool(_PROFILE_ID.match(value)) and value not in (DEMO, OWN, *EXAMPLES)
 
 
 def demo_root() -> Path:
     """Where the synthetic persona's data is built: the repo's .demo-out."""
     return Path(os.environ.get("DITTO_DEMO_ROOT", "/demo-root"))
+
+
+def examples_base() -> Path:
+    """Where the ready-made example twins are: the repo's demo/examples, read-only."""
+    return Path(os.environ.get("DITTO_EXAMPLES_ROOT", "/examples"))
+
+
+def examples() -> list[str]:
+    """The example twins that are there, by id."""
+    return [name for name in EXAMPLES if (examples_base() / name).is_dir()]
+
+
+def is_example(profile: str) -> bool:
+    return profile in examples()
 
 
 def own_base() -> Path:
@@ -93,13 +111,17 @@ def resolve(value: str) -> str | None:
     value = value.strip()
     if value == DEMO:
         return DEMO
+    if value in EXAMPLES:
+        return value
     if value == OWN:
         return subject()
     return value if is_profile_id(value) else None
 
 
 def exists(profile: str) -> bool:
-    return profile == DEMO or profile == subject() or own_root(profile).is_dir()
+    if profile == DEMO or is_example(profile):
+        return True
+    return profile == subject() or own_root(profile).is_dir()
 
 
 def default() -> str:
@@ -127,10 +149,16 @@ def set_active(value: str) -> str:
 
 
 def kind(which: str | None = None) -> str:
-    """Whose data a twin is: "demo" (the synthetic persona) or "own" (the person's)."""
-    return DEMO if (which or active()) == DEMO else OWN
+    """Whose data a twin is: "demo" (an invented person: the synthetic persona or an example)
+    or "own" (the person's)."""
+    which = which or active()
+    return DEMO if which == DEMO or which in EXAMPLES else OWN
 
 
 def root(which: str | None = None) -> Path:
     which = which or active()
-    return demo_root() if which == DEMO else own_root(which)
+    if which == DEMO:
+        return demo_root()
+    if which in EXAMPLES:
+        return examples_base() / which
+    return own_root(which)

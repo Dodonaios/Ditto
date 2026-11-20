@@ -534,3 +534,17 @@ def test_a_portrait_is_chosen_from_the_page_and_shown_everywhere(client, tmp_pat
     assert json.loads((face / "face_mesh.json").read_text())["landmarks"] == [[1, 0, 0]]
     assert json.loads((face / "chosen.json").read_text()) == {"key": "0000000000000001"}
     assert client.post("/face/choose", json={"number": 7}).status_code == 404
+
+
+def test_an_example_twin_is_shown_but_never_built_or_changed(client, tmp_path, monkeypatch):
+    from ditto_schema import workspace
+
+    monkeypatch.setenv(
+        "DITTO_EXAMPLES_ROOT", str(Path(__file__).resolve().parent.parent / "demo" / "examples")
+    )
+    workspace.set_active("maria")
+
+    assert client.get("/info").json()["mode"] == "example"
+    for url in ("/run", "/analyze", "/psychometrics", "/face/run"):
+        assert client.post(url).status_code == 409, url
+    assert client.post("/face/choose", json={"number": 0}).status_code == 409

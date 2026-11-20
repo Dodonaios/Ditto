@@ -1,0 +1,184 @@
+{
+ "schema_version": "1",
+ "subject": {
+  "id": "maria-karagianni",
+  "name": "Μαρία Καραγιάννη",
+  "consent": true,
+  "aliases": {
+   "whatsapp": [
+    "Μαρία Καραγιάννη"
+   ],
+   "email": [
+    "maria.karagianni@gmail.example"
+   ],
+   "instagram": [
+    "Μαρία Καραγιάννη"
+   ]
+  }
+ },
+ "people": [
+  {
+   "id": "despoina-riga",
+   "name": "Δέσποινα Ρήγα",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Δέσποινα Ρήγα"
+    ],
+    "instagram": [
+     "Δέσποινα Ρήγα"
+    ]
+   }
+  },
+  {
+   "id": "giorgos-karagiannis",
+   "name": "Γιώργος Καραγιάννης",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Γιώργος Καραγιάννης"
+    ]
+   }
+  },
+  {
+   "id": "sofia-karagianni",
+   "name": "Σοφία Καραγιάννη",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Σοφία Καραγιάννη"
+    ]
+   }
+  },
+  {
+   "id": "nikos-drosos",
+   "name": "Νίκος Δρόσος",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Νίκος Δρόσος"
+    ]
+   }
+  },
+  {
+   "id": "paylos-zerbos",
+   "name": "Παύλος Ζερβός",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Παύλος Ζερβός"
+    ]
+   }
+  },
+  {
+   "id": "alkis-mpeis",
+   "name": "Άλκης Μπέης",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Άλκης Μπέης"
+    ]
+   }
+  },
+  {
+   "id": "nefeli-stayroy",
+   "name": "Νεφέλη Σταύρου",
+   "consent": true,
+   "aliases": {
+    "whatsapp": [
+     "Νεφέλη Σταύρου"
+    ]
+   }
+  },
+  {
+   "id": "k-vlachos-nireas-logistics-example",
+   "name": "k.vlachos@nireas-logistics.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "k.vlachos@nireas-logistics.example"
+    ]
+   }
+  },
+  {
+   "id": "info-ring-peiraia-example",
+   "name": "info@ring-peiraia.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "info@ring-peiraia.example"
+    ]
+   }
+  },
+  {
+   "id": "m-iliopoulos-mail-example",
+   "name": "m.iliopoulos@mail.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "m.iliopoulos@mail.example"
+    ]
+   }
+  },
+  {
+   "id": "dispatch-aigaio-metafores-example",
+   "name": "dispatch@aigaio-metafores.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "dispatch@aigaio-metafores.example"
+    ]
+   }
+  },
+  {
+   "id": "e-panou-nireas-logistics-example",
+   "name": "e.panou@nireas-logistics.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "e.panou@nireas-logistics.example"
+    ]
+   }
+  },
+  {
+   "id": "news-prosfores-example",
+   "name": "news@prosfores.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "news@prosfores.example"
+    ]
+   }
+  },
+  {
+   "id": "n-drosos-nireas-logistics-example",
+   "name": "n.drosos@nireas-logistics.example",
+   "consent": true,
+   "aliases": {
+    "email": [
+     "n.drosos@nireas-logistics.example"
+    ]
+   }
+  },
+  {
+   "id": "elpida-manolaki",
+   "name": "Ελπίδα Μανωλάκη",
+   "consent": true,
+   "aliases": {
+    "instagram": [
+     "Ελπίδα Μανωλάκη"
+    ]
+   }
+  },
+  {
+   "id": "thodoris-margaritis",
+   "name": "Θοδωρής Μαργαρίτης",
+   "consent": true,
+   "aliases": {
+    "instagram": [
+     "Θοδωρής Μαργαρίτης"
+    ]
+   }
+  }
+ ]
+}

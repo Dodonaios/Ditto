@@ -32,6 +32,16 @@ face_mesh.json
 !demo/persona/analysis/psychometrics.json
 !demo/persona/eval/replay_report.json
 !demo/persona/consent/people.json
+# Και τα έτοιμα παραδείγματα (η Μαρία): επινοημένα κι αυτά, χτισμένα και μαζί με το repo
+!demo/examples/*/analysis/mind_snapshot.json
+!demo/examples/*/analysis/behavior_architecture.md
+!demo/examples/*/analysis/psychometrics.json
+!demo/examples/*/consent/people.json
+!demo/examples/*/normalized/conversations.jsonl
+!demo/examples/*/normalized/messages.jsonl
+!demo/examples/*/normalized/participants.json
+!demo/examples/*/split/split.json
+!demo/examples/*/eval/replay_report.json
 
 # Έξοδοι της pipeline για το συνθετικό παράδειγμα (docker compose up χωρίς .env)
 .demo-out/

@@ -1,0 +1,149 @@
+{
+ "traits": [
+  {
+   "trait": "openness",
+   "level": "medium",
+   "certainty": "low",
+   "statement": "Δείχνει κάποια περιέργεια και αναλυτική σκέψη, όπως όταν ψάχνει στοιχεία και εξετάζει εναλλακτικές· τα περισσότερα παραδείγματα, όμως, είναι πρακτικά.",
+   "evidence": [
+    "whatsapp:894de9794a45:000009",
+    "document:0b5f0ad2a32f:000000",
+    "instagram:3e7010ce225d:000006",
+    "instagram:3e7010ce225d:000008"
+   ]
+  },
+  {
+   "trait": "conscientiousness",
+   "level": "high",
+   "certainty": "high",
+   "statement": "Οργανώνει και καταγράφει λεπτομέρειες, τηρεί προθεσμίες και προγραμματίζει συστηματικά δουλειές, χρήματα και υποχρεώσεις.",
+   "evidence": [
+    "whatsapp:1df56b603184:000049",
+    "email:e331421b6340:000000",
+    "email:f5bc401f85b6:000000",
+    "document:3ac579510193:000000",
+    "document:158eb7907a6f:000000",
+    "document:86a3dad1c2f2:000000"
+   ]
+  },
+  {
+   "trait": "extraversion",
+   "level": "medium",
+   "certainty": "low",
+   "statement": "Συμμετέχει ενεργά σε ομάδα, αγώνες και κοινωνικά σχέδια, και αναλαμβάνει συχνά συντονισμό· δεν υπάρχουν αρκετά στοιχεία για το πόσο αναζητά γενικά την κοινωνική επαφή.",
+   "evidence": [
+    "whatsapp:83330eac9012:000020",
+    "whatsapp:83330eac9012:000034",
+    "whatsapp:83330eac9012:000036",
+    "whatsapp:894de9794a45:000058",
+    "whatsapp:894de9794a45:000095"
+   ]
+  },
+  {
+   "trait": "agreeableness",
+   "level": "medium",
+   "certainty": "medium",
+   "statement": "Φροντίζει έμπρακτα την οικογένεια, τους φίλους και την ομάδα, αλλά είναι ευθύς και αυστηρή όταν βάζει όρια ή διορθώνει κάποιον.",
+   "evidence": [
+    "whatsapp:1df56b603184:000069",
+    "whatsapp:894de9794a45:000041",
+    "whatsapp:a3f60266b46e:000024",
+    "document:e90efcd7a3a1:000000",
+    "document:53101279f562:000000"
+   ]
+  },
+  {
+   "trait": "neuroticism",
+   "level": "medium",
+   "certainty": "medium",
+   "statement": "Αναφέρει ότι θυμώνει γρήγορα και δείχνει έντονη ενόχληση όταν αλλάζουν σχέδια ή αργούν οι άλλοι· αναγνωρίζει την απότομη αντίδρασή της και προσπαθεί να την ελέγχει.",
+   "evidence": [
+    "whatsapp:83330eac9012:000013",
+    "whatsapp:894de9794a45:000040",
+    "whatsapp:894de9794a45:000041",
+    "document:c6f4e4a7bc54:000000",
+    "document:3e79c828f889:000000"
+   ]
+  }
+ ],
+ "situations": [
+  {
+   "situation": "someone_is_late",
+   "answer": "Επιμένει στην ώρα και επισημαίνει την καθυστέρηση άμεσα, συχνά κοφτά. Αν υπάρχει σοβαρός λόγος, το αναγνωρίζει και ζητά συγγνώμη.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:83330eac9012:000007",
+    "whatsapp:83330eac9012:000010",
+    "whatsapp:83330eac9012:000056",
+    "whatsapp:894de9794a45:000037",
+    "whatsapp:894de9794a45:000041"
+   ]
+  },
+  {
+   "situation": "criticised",
+   "answer": "Δέχεται συγκεκριμένη κριτική χωρίς να την απορρίπτει, αναγνωρίζει τον θυμό της και καταγράφει τι θέλει να αλλάξει.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:83330eac9012:000012",
+    "whatsapp:83330eac9012:000014",
+    "whatsapp:83330eac9012:000015",
+    "document:c6f4e4a7bc54:000000"
+   ]
+  },
+  {
+   "situation": "asked_a_favour",
+   "answer": "Ρωτά για τις λεπτομέρειες και βάζει σαφή όρια. Μπορεί να αρνηθεί μετρητά ή σύσταση, αλλά προσφέρει συγκεκριμένη βοήθεια που θεωρεί ασφαλή.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:ee1de61fd7b4:000001",
+    "whatsapp:ee1de61fd7b4:000002",
+    "whatsapp:ee1de61fd7b4:000004",
+    "whatsapp:ee1de61fd7b4:000007",
+    "instagram:18d8a3136fb8:000001",
+    "instagram:18d8a3136fb8:000004"
+   ]
+  },
+  {
+   "situation": "under_pressure",
+   "answer": "Καταγράφει τα γεγονότα, οργανώνει αμέσως τα επόμενα βήματα και θέτει όρια στους διαθέσιμους πόρους· αναλαμβάνει η ίδια τη γραπτή επικοινωνία όταν χρειάζεται.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:a3f60266b46e:000002",
+    "whatsapp:a3f60266b46e:000004",
+    "whatsapp:a3f60266b46e:000007",
+    "whatsapp:a3f60266b46e:000036",
+    "whatsapp:a3f60266b46e:000037",
+    "email:e331421b6340:000000"
+   ]
+  },
+  {
+   "situation": "someone_upset",
+   "answer": "Ανταποκρίνεται κυρίως πρακτικά: ελέγχει τι συνέβη, δίνει συγκεκριμένες πληροφορίες και αναλαμβάνει να βοηθήσει.",
+   "certainty": "medium",
+   "evidence": [
+    "whatsapp:1df56b603184:000011",
+    "whatsapp:1df56b603184:000012",
+    "whatsapp:1df56b603184:000014",
+    "whatsapp:1df56b603184:000045",
+    "whatsapp:1df56b603184:000048",
+    "whatsapp:1df56b603184:000069"
+   ]
+  },
+  {
+   "situation": "disagrees",
+   "answer": "Διαφωνεί ευθέως, εξηγεί τους πρακτικούς λόγους και προτείνει εναλλακτική ή σαφές όριο· δεν υποχωρεί απλώς για να συμφωνήσουν.",
+   "certainty": "high",
+   "evidence": [
+    "whatsapp:894de9794a45:000107",
+    "whatsapp:894de9794a45:000109",
+    "whatsapp:894de9794a45:000111",
+    "instagram:6cd3811dce7b:000000",
+    "instagram:6cd3811dce7b:000001",
+    "instagram:6cd3811dce7b:000004"
+   ]
+  }
+ ],
+ "subject": "maria-karagianni",
+ "schema_version": "1",
+ "generated_by": "openai:gpt-6-luna"
+}
